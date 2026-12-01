@@ -227,6 +227,9 @@ run_step "QQ artist artwork regression" 240 \
 WIKIMEDIA_ARTWORK_EXECUTABLE="$WORK_DIR/wikimedia-artist-artwork-regression"
 run_step "Wikimedia artist artwork regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
+    "$ROOT/kmgccc_player/Models/ArtistEntry.swift" \
+    "$ROOT/kmgccc_player/Models/ArtistArtworkSearch.swift" \
+    "$ROOT/kmgccc_player/Services/Cover/CoverServiceModels.swift" \
     "$ROOT/kmgccc_player/Services/Cover/WikimediaArtistArtworkService.swift" \
     "$ROOT/Tests/WikimediaArtistArtworkRegressionTests.swift" \
     -o "$WIKIMEDIA_ARTWORK_EXECUTABLE"

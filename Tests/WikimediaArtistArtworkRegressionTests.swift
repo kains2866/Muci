@@ -88,6 +88,62 @@ private struct WikimediaArtistArtworkRegressionTests {
         try check(decoded == attribution, "Attribution must survive persistence")
         let hosts = await fixture.requestedHosts()
         try check(hosts == ["www.wikidata.org", "www.wikidata.org", "commons.wikimedia.org", "thumb.wikimedia.org"], "Lookup must use the independently verified Wikimedia path")
+        try await checkUnifiedArtwork(commons: portrait)
         print("Wikimedia artist artwork regression passed")
+    }
+
+    private static func checkUnifiedArtwork(commons: WikimediaArtistPortrait) async throws {
+        let catalog = CoverCandidate(
+            imageData: commons.data, source: .qqmusic, sourceItemId: "catalog",
+            width: 400, height: 500, matchedArtist: "宇多田ヒカル"
+        )
+        var results = ArtistArtworkSearch()
+        await ArtistArtworkSearch.find(catalog: { [catalog] }, commons: { [commons] }) { update in
+            results.receive(update)
+        }
+        try check(!results.isLoading && results.candidates.count == 2, "Both sources must populate one chooser")
+        let catalogChoice = try require(results.candidates.first)
+        let commonsChoice = try require(results.candidates.last)
+        try check(catalogChoice.id != commonsChoice.id && commonsChoice.attribution == commons.attribution
+            && commonsChoice.width == 400 && commonsChoice.height == 500,
+            "Both sources require distinct choices and Commons attribution")
+
+        var partial = ArtistArtworkSearch()
+        await ArtistArtworkSearch.find(catalog: { throw RegressionError.failed("Offline") }, commons: { [commons] }) { update in
+            partial.receive(update)
+        }
+        try check(partial.failures == [.catalog] && partial.candidates.map(\.id) == [commonsChoice.id],
+                  "A failed catalog must leave the Commons portrait selectable")
+        var catalogOnly = ArtistArtworkSearch()
+        await ArtistArtworkSearch.find(catalog: { [catalog] }, commons: { [] }) { update in
+            catalogOnly.receive(update)
+        }
+        try check(catalogOnly.failures.isEmpty && catalogOnly.candidates.map(\.id) == [catalogChoice.id],
+                  "An empty Commons reply must leave the catalog portrait selectable")
+
+        let now = Date()
+        let original = ArtistEntry(
+            id: UUID(), canonicalName: "artist", displayName: "Artist", artworkFileName: "artwork.png",
+            artworkData: Data([1]), createdAt: now, updatedAt: now, trackCount: 1, albumCount: 1,
+            totalDuration: 0, isOrphaned: false
+        )
+        try check(original.artworkData == Data([1]) && original.artworkAttribution == nil,
+                  "Searching and previewing must leave the original artwork intact")
+        let selection = ArtistArtworkSelection(commonsChoice)
+        let updated = selection.applying(to: original)
+        try check(updated.artworkData == commons.data && updated.artworkFileName?.hasPrefix("wikimedia-") == true
+            && updated.artworkFileName?.hasSuffix(".\(commons.fileExtension)") == true
+            && updated.artworkAttribution == commons.attribution,
+            "The Commons draft must keep the image and attribution together for the sidecar writer")
+        try check(selection.applying(to: original).artworkFileName == updated.artworkFileName,
+                  "Saving the same selection must keep the filename stable")
+        let replaced = ArtistArtworkSelection(catalogChoice).applying(to: updated)
+        try check(replaced.artworkFileName == "artwork.png" && replaced.artworkAttribution == nil,
+                  "Choosing a catalog portrait must remove the previous Commons credit")
+    }
+
+    private static func require<Value>(_ value: Value?) throws -> Value {
+        guard let value else { throw RegressionError.failed("Missing expected artwork candidate") }
+        return value
     }
 }

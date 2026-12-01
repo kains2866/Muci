@@ -1,79 +1,103 @@
 import SwiftUI
 
-struct WikimediaArtistArtworkSection: View {
-    let isSearching: Bool
-    let message: String?
-    let portraits: [WikimediaArtistPortrait]
+struct ArtistArtworkCandidateChooser: View {
+    let results: ArtistArtworkSearch?
     let selectedID: String?
-    let attribution: WikimediaArtistArtworkAttribution?
-    let search: () -> Void
-    let select: (WikimediaArtistPortrait) -> Void
+    let currentAttribution: WikimediaArtistArtworkAttribution?
+    let select: (ArtistArtworkCandidate) -> Void
 
     var body: some View {
-        SettingsSection("Wikimedia Commons") {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Button(
-                        String(localized: "artist_artwork.wikimedia.search", defaultValue: "Find Wikimedia Portraits"),
-                        action: search
-                    )
-                    .buttonStyle(AppPanelButtonStyle())
-                    .disabled(isSearching)
-                    if isSearching {
-                        ProgressView().controlSize(.small)
+        VStack(alignment: .leading, spacing: 10) {
+            if let currentAttribution {
+                WikimediaArtworkCredit(attribution: currentAttribution)
+            }
+            if let results {
+                if results.failures.contains(.catalog) {
+                    Text(String(localized: "artist_artwork.match.catalog_failed", defaultValue: "Catalog artwork search failed."))
+                        .settingsDescriptionStyle()
+                }
+                if results.failures.contains(.commons) {
+                    Text(String(localized: "artist_artwork.match.commons_failed", defaultValue: "Wikimedia Commons artwork search failed."))
+                        .settingsDescriptionStyle()
+                }
+                if !results.isLoading, results.candidates.isEmpty {
+                    Text(String(localized: "artist_artwork.match.empty", defaultValue: "No usable portraits found."))
+                        .settingsDescriptionStyle()
+                }
+                ForEach(results.candidates) { candidate in
+                    Divider()
+                    candidateRow(candidate)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func candidateRow(_ candidate: ArtistArtworkCandidate) -> some View {
+        let identity = identity(for: candidate)
+        let isSelected = selectedID == candidate.id
+        return VStack(alignment: .leading, spacing: 5) {
+            Button {
+                select(candidate)
+            } label: {
+                HStack(spacing: 10) {
+                    Group {
+                        if let image = NSImage(data: candidate.data) {
+                            Image(nsImage: image).resizable().scaledToFit()
+                        } else {
+                            Image(systemName: "photo").foregroundStyle(.secondary)
+                        }
                     }
-                }
-                if let message {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(portraits) { portrait in
-                    HStack(spacing: 8) {
-                        Button {
-                            select(portrait)
-                        } label: {
-                            HStack(spacing: 8) {
-                                if let image = NSImage(data: portrait.data) {
-                                    Image(nsImage: image)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 44, height: 44)
-                                }
-                                VStack(alignment: .leading) {
-                                    Text(portrait.artistName)
-                                    Text("\(portrait.width) × \(portrait.height)")
-                                        .font(.caption)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                    if let description = portrait.artistDescription {
-                                        Text(description)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer(minLength: 8)
-                                if selectedID == portrait.id {
-                                    Image(systemName: "checkmark")
-                                        .accessibilityHidden(true)
-                                }
+                    .frame(width: 52, height: 52)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(identity.name ?? identity.source)
+                            .fontWeight(.semibold)
+                        HStack(spacing: 8) {
+                            if identity.name != nil { Text(identity.source) }
+                            if candidate.width > 0, candidate.height > 0 {
+                                Text("\(candidate.width) × \(candidate.height)").monospacedDigit()
                             }
                         }
-                        .buttonStyle(AppPanelButtonStyle())
-                        .accessibilityAddTraits(selectedID == portrait.id ? .isSelected : [])
-                        Link(destination: portrait.attribution.filePage) {
-                            Image(systemName: "arrow.up.right.square")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        if let note = identity.note {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
                         }
-                        .accessibilityLabel(String(localized: "artist_artwork.wikimedia.file", defaultValue: "Commons file page"))
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .accessibilityHidden(true)
                 }
-                if let attribution {
-                    WikimediaArtworkCredit(attribution: attribution)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            if let attribution = candidate.attribution {
+                WikimediaArtworkCredit(attribution: attribution)
+                    .padding(.leading, 62)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
+    private func identity(for candidate: ArtistArtworkCandidate) -> (source: String, name: String?, note: String?) {
+        switch candidate {
+        case .catalog(let cover):
+            let source = switch cover.source {
+            case .appleMusic: "Apple Music"
+            case .sacad: "SACAD"
+            case .netease: "NetEase"
+            case .qqmusic: String(localized: "artist_metadata.match.qqmusic", defaultValue: "QQ Music")
+            }
+            return (source, cover.matchedArtist, nil)
+        case .commons(let portrait):
+            return ("Wikimedia Commons", portrait.artistName, portrait.artistDescription)
+        }
+    }
 }
 
 struct WikimediaArtworkCredit: View {

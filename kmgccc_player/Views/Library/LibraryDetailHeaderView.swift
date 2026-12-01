@@ -1015,16 +1015,12 @@ struct ArtistInfoEditSheet: View {
     @State private var foreignName = ""
     @State private var artworkData: Data?
     @State private var isImportingArtwork = false
-    @State private var isArtworkLookupInFlight = false
     @State private var isArtworkGenerationInFlight = false
     @State private var artworkMessage: String?
-    @State private var artworkCandidates: [CoverCandidate] = []
-    @State private var selectedArtworkCandidate: CoverCandidate?
-    @State private var wikimediaPortraits: [WikimediaArtistPortrait] = []
-    @State private var selectedWikimediaPortrait: WikimediaArtistPortrait?
-    @State private var wikimediaFilename: String?
-    @State private var wikimediaSearchTask: Task<Void, Never>?
-    @State private var wikimediaMessage: String?
+    @State private var artworkSearch: ArtistArtworkSearch?
+    @State private var artworkSearchTask: Task<Void, Never>?
+    @State private var artworkSearchID: UUID?
+    @State private var artworkSelection: ArtistArtworkSelection?
     @State private var metadataSearch: ArtistMetadataMatchSearch?
     @State private var metadataSearchTask: Task<Void, Never>?
     @State private var metadataSearchID: UUID?
@@ -1052,31 +1048,25 @@ struct ArtistInfoEditSheet: View {
             switch tab {
             case .artworkAndBasics:
                 artworkEditor(
-                    data: selectedWikimediaPortrait?.data ?? artworkData,
-                    fileURL: selectedWikimediaPortrait == nil && artworkData == nil ? entry.artworkFileURL : nil,
+                    data: artworkSelection?.candidate.data ?? artworkData,
+                    fileURL: artworkSelection == nil && artworkData == nil ? entry.artworkFileURL : nil,
                     derivativeStore: cacheServices.artworkDerivativeStore,
-                    isLoading: isArtworkLookupInFlight,
+                    isLoading: artworkSearch?.isLoading == true,
                     error: artworkMessage,
-                    candidates: artworkCandidates,
-                    selectedCandidate: selectedArtworkCandidate,
+                    candidates: [],
+                    selectedCandidate: nil,
                     chooseImage: { isImportingArtwork = true },
                     searchArtwork: { searchArtwork() },
                     generateArtworkTitle: "生成封面",
                     isGeneratingArtwork: isArtworkGenerationInFlight,
                     generateArtwork: { generateArtwork() },
-                    selectCandidate: { candidate in
-                        selectedArtworkCandidate = candidate
-                        replaceArtwork(with: candidate.imageData)
-                    }
-                )
-                WikimediaArtistArtworkSection(
-                    isSearching: wikimediaSearchTask != nil,
-                    message: wikimediaMessage,
-                    portraits: wikimediaPortraits,
-                    selectedID: selectedWikimediaPortrait?.id,
-                    attribution: selectedWikimediaPortrait?.attribution ?? (artworkData == entry.artworkData ? entry.artworkAttribution : nil),
-                    search: searchWikimediaArtwork,
-                    select: selectWikimediaPortrait
+                    selectCandidate: { _ in },
+                    artistChooser: ArtistArtworkCandidateChooser(
+                        results: artworkSearch,
+                        selectedID: artworkSelection?.candidate.id,
+                        currentAttribution: artworkSelection == nil && artworkData == entry.artworkData ? entry.artworkAttribution : nil,
+                        select: selectArtistArtwork
+                    )
                 )
                 SettingsSection("基础信息") {
                     labeledField("艺人名称", prompt: "艺人名称", text: $displayName)
@@ -1115,7 +1105,7 @@ struct ArtistInfoEditSheet: View {
         .tint(themeStore.accentColor)
         .onAppear(perform: load)
         .onDisappear {
-            wikimediaSearchTask?.cancel()
+            clearArtistSearches()
             clearMetadataSearch()
         }
         .onChange(of: displayName) { _, _ in
@@ -1139,7 +1129,7 @@ struct ArtistInfoEditSheet: View {
             || region.trimmingCharacters(in: .whitespacesAndNewlines) != entry.region
             || foreignName.trimmingCharacters(in: .whitespacesAndNewlines) != entry.foreignName
             || artworkData != entry.artworkData
-            || wikimediaFilename != nil
+            || artworkSelection != nil
             || selectedMetadataMatches != nil
             || !explicitMetadataClears.isEmpty
     }
@@ -1165,12 +1155,8 @@ struct ArtistInfoEditSheet: View {
         draft.foreignName = foreignName.trimmingCharacters(in: .whitespacesAndNewlines)
         draft.artworkData = artworkData
         draft.manuallyEditedFields.formUnion(explicitMetadataClears)
-        if let selectedWikimediaPortrait, let wikimediaFilename {
-            draft.artworkFileName = wikimediaFilename
-            draft.artworkFileURL = nil
-            draft.artworkAttribution = selectedWikimediaPortrait.attribution
-            draft.artworkData = selectedWikimediaPortrait.data
-        } else if artworkData != entry.artworkData {
+        if let artworkSelection { return artworkSelection.applying(to: draft) }
+        if artworkData != entry.artworkData {
             draft.artworkFileName = "artwork.png"
             draft.artworkFileURL = nil
             draft.artworkAttribution = nil
@@ -1179,59 +1165,43 @@ struct ArtistInfoEditSheet: View {
     }
 
     private func searchArtwork() {
-        isArtworkLookupInFlight = true
-        artworkMessage = nil
-        artworkCandidates = []
-        selectedArtworkCandidate = nil
-        Task {
-            let candidates = await libraryVM.searchArtistArtworkCandidates(currentDraft())
-            await MainActor.run {
-                isArtworkLookupInFlight = false
-                artworkCandidates = candidates
-                artworkMessage = candidates.isEmpty ? "没有找到可用封面" : nil
-            }
-        }
-    }
-
-    private func searchWikimediaArtwork() {
-        guard wikimediaSearchTask == nil else { return }
+        guard artworkSearchTask == nil else { return }
         let draft = currentDraft()
         let name = draft.displayName
         let alternateName = draft.foreignName
         let language = Locale.current.language.languageCode?.identifier ?? "en"
-        wikimediaPortraits = []
-        wikimediaMessage = nil
-        wikimediaSearchTask = Task {
-            defer { wikimediaSearchTask = nil }
-            do {
-                let portraits = try await WikimediaArtistArtworkService.shared.search(
-                    name: name, alternateName: alternateName, language: language
-                )
-                try Task.checkCancellation()
-                wikimediaPortraits = portraits
-                if portraits.isEmpty {
-                    wikimediaMessage = String(localized: "artist_artwork.wikimedia.empty", defaultValue: "No Wikimedia portraits found.")
+        let searchID = UUID()
+        let library = libraryVM
+        artworkMessage = nil
+        artworkSearch = ArtistArtworkSearch()
+        artworkSearchID = searchID
+        artworkSearchTask = Task {
+            await ArtistArtworkSearch.find(
+                catalog: { try await library.searchArtistArtworkCandidates(name: name) },
+                commons: {
+                    try await WikimediaArtistArtworkService.shared.search(
+                        name: name, alternateName: alternateName, language: language
+                    )
                 }
-            } catch {
-                if !Task.isCancelled {
-                    wikimediaMessage = String(localized: "artist_artwork.wikimedia.failed", defaultValue: "Wikimedia search failed. Try again later.")
-                }
+            ) { update in
+                guard artworkSearchID == searchID else { return }
+                artworkSearch?.receive(update)
             }
+            guard artworkSearchID == searchID else { return }
+            artworkSearchTask = nil
         }
     }
 
-    private func selectWikimediaPortrait(_ portrait: WikimediaArtistPortrait) {
-        selectedArtworkCandidate = nil
-        selectedWikimediaPortrait = portrait
-        wikimediaFilename = "wikimedia-\(UUID().uuidString).\(portrait.fileExtension)"
+    private func selectArtistArtwork(_ candidate: ArtistArtworkCandidate) {
+        artworkSelection = artworkSelection?.candidate.id == candidate.id ? nil : ArtistArtworkSelection(candidate)
     }
 
     private func clearArtistSearches() {
-        wikimediaSearchTask?.cancel()
-        wikimediaPortraits = []
-        wikimediaMessage = nil
-        selectedWikimediaPortrait = nil
-        wikimediaFilename = nil
+        artworkSearchTask?.cancel()
+        artworkSearchTask = nil
+        artworkSearchID = nil
+        artworkSearch = nil
+        artworkSelection = nil
     }
 
     private func clearMetadataSearch() {
@@ -1300,8 +1270,7 @@ struct ArtistInfoEditSheet: View {
     }
 
     private func replaceArtwork(with data: Data) {
-        selectedWikimediaPortrait = nil
-        wikimediaFilename = nil
+        artworkSelection = nil
         artworkData = data
     }
 
@@ -1326,7 +1295,6 @@ struct ArtistInfoEditSheet: View {
                     return
                 }
                 replaceArtwork(with: pngData)
-                selectedArtworkCandidate = nil
             }
         }
     }
@@ -1361,7 +1329,6 @@ struct ArtistInfoEditSheet: View {
         defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
         guard let imported = normalizedImportedArtwork(from: url) else { return }
         replaceArtwork(with: imported.pngData)
-        selectedArtworkCandidate = nil
     }
 }
 
@@ -1848,7 +1815,8 @@ private func artworkEditor(
     generateArtworkTitle: String?,
     isGeneratingArtwork: Bool,
     generateArtwork: (() -> Void)?,
-    selectCandidate: @escaping (CoverCandidate) -> Void
+    selectCandidate: @escaping (CoverCandidate) -> Void,
+    artistChooser: ArtistArtworkCandidateChooser? = nil
 ) -> some View {
     SettingsSection("封面") {
         HStack(spacing: 16) {
@@ -1913,6 +1881,9 @@ private func artworkEditor(
                     onSelect: selectCandidate
                 )
             }
+        }
+        if let artistChooser {
+            artistChooser
         }
     }
 }

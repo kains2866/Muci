@@ -3404,21 +3404,21 @@ final class LibraryViewModel {
         )
     }
 
-    func searchArtistArtworkCandidates(_ entry: ArtistEntry) async -> [CoverCandidate] {
-        guard !LibraryNormalization.isUnknownArtist(entry.displayName) else {
+    func searchArtistArtworkCandidates(name: String) async throws -> [CoverCandidate] {
+        guard !LibraryNormalization.isUnknownArtist(name) else {
             return []
         }
         do {
             return try await artistArtworkProviderCoordinator.searchCandidates(
-                artist: entry.displayName,
+                artist: name,
                 limit: CoverLookupConfiguration.qqMusicCandidateLimit
             )
         } catch {
             Log.warning(
-                "[QQMusicCover] artist manual candidates failed artist=\(entry.displayName) reason=\(error)",
+                "[QQMusicCover] artist manual candidates failed artist=\(name) reason=\(error)",
                 category: .import
             )
-            return []
+            throw error
         }
     }
 
