@@ -307,3 +307,9 @@
 
 "cover.no_results" = "未找到封面";
 "artwork.renovation.decline" = "我不需要";
+"artist_artwork.wikimedia.search" = "查找 Wikimedia 头像";
+"artist_artwork.wikimedia.empty" = "没有找到可用的 Wikimedia 头像。";
+"artist_artwork.wikimedia.failed" = "Wikimedia 检索失败，请稍后重试。";
+"artist_artwork.wikimedia.file" = "Commons 原图页面";
+"artist_artwork.wikimedia.credit" = "图片署名";
+"artist_artwork.wikimedia.save_failed" = "无法保存艺人修改。";

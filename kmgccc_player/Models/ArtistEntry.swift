@@ -14,6 +14,7 @@ struct ArtistEntry: Identifiable {
     var displayName: String
     var artworkFileName: String?
     var artworkFileURL: URL?
+    var artworkAttribution: WikimediaArtistArtworkAttribution?
     var description: String
     var genreTags: [String]
     var region: String
@@ -56,6 +57,7 @@ struct ArtistEntry: Identifiable {
         displayName: String,
         artworkFileName: String? = nil,
         artworkFileURL: URL? = nil,
+        artworkAttribution: WikimediaArtistArtworkAttribution? = nil,
         description: String = "",
         genreTags: [String] = [],
         region: String = "",
@@ -79,6 +81,7 @@ struct ArtistEntry: Identifiable {
         self.displayName = displayName
         self.artworkFileName = artworkFileName
         self.artworkFileURL = artworkFileURL
+        self.artworkAttribution = artworkAttribution
         self.description = description
         self.genreTags = genreTags
         self.region = region

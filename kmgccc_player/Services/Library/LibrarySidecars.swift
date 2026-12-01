@@ -865,6 +865,7 @@ nonisolated struct ArtistSidecar: Codable, Sendable {
     var canonicalName: String
     var displayName: String
     var artworkFileName: String?
+    var artworkAttribution: WikimediaArtistArtworkAttribution?
     var description: String?
     var genreTags: [String]
     var region: String?
@@ -886,6 +887,7 @@ nonisolated struct ArtistSidecar: Codable, Sendable {
         case canonicalName
         case displayName
         case artworkFileName
+        case artworkAttribution
         case description
         case genreTags
         case region
@@ -908,6 +910,7 @@ nonisolated struct ArtistSidecar: Codable, Sendable {
         canonicalName: String,
         displayName: String,
         artworkFileName: String? = nil,
+        artworkAttribution: WikimediaArtistArtworkAttribution? = nil,
         description: String? = nil,
         genreTags: [String] = [],
         region: String? = nil,
@@ -928,6 +931,7 @@ nonisolated struct ArtistSidecar: Codable, Sendable {
         self.canonicalName = canonicalName
         self.displayName = displayName
         self.artworkFileName = artworkFileName
+        self.artworkAttribution = artworkAttribution
         self.description = description
         self.genreTags = genreTags
         self.region = region
@@ -951,6 +955,7 @@ nonisolated struct ArtistSidecar: Codable, Sendable {
         canonicalName = try c.decode(String.self, forKey: .canonicalName)
         displayName = try c.decode(String.self, forKey: .displayName)
         artworkFileName = try c.decodeIfPresent(String.self, forKey: .artworkFileName)
+        artworkAttribution = try? c.decodeIfPresent(WikimediaArtistArtworkAttribution.self, forKey: .artworkAttribution)
         description = try c.decodeIfPresent(String.self, forKey: .description)
         if let decodedTags = try? c.decode([String].self, forKey: .genreTags) {
             genreTags = decodedTags
@@ -983,6 +988,7 @@ nonisolated struct ArtistSidecar: Codable, Sendable {
         try c.encode(canonicalName, forKey: .canonicalName)
         try c.encode(displayName, forKey: .displayName)
         try c.encodeIfPresent(artworkFileName, forKey: .artworkFileName)
+        try c.encodeIfPresent(artworkAttribution, forKey: .artworkAttribution)
         try c.encodeIfPresent(description, forKey: .description)
         if !genreTags.isEmpty {
             try c.encode(genreTags, forKey: .genreTags)

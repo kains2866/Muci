@@ -115,6 +115,7 @@ final class LibraryMetadataSync {
                     artworkFileURL: sidecar.artworkFileName.map {
                         folderURL.appendingPathComponent($0)
                     },
+                    artworkAttribution: sidecar.artworkAttribution,
                     description: sidecar.description ?? "",
                     genreTags: sidecar.genreTags,
                     region: sidecar.region ?? "",
@@ -135,6 +136,7 @@ final class LibraryMetadataSync {
                 if entry.artworkFileURL != nil, entry.existingArtworkURL == nil {
                     entry.artworkFileURL = nil
                     entry.artworkFileName = nil
+                    entry.artworkAttribution = nil
                 }
                 result.append(entry)
             } else {
@@ -189,6 +191,7 @@ final class LibraryMetadataSync {
                     artworkFileURL: sidecar.artworkFileName.map {
                         folderURL.appendingPathComponent($0)
                     },
+                    artworkAttribution: sidecar.artworkAttribution,
                     description: sidecar.description ?? "",
                     genreTags: sidecar.genreTags,
                     region: sidecar.region ?? "",
@@ -462,7 +465,7 @@ final class LibraryMetadataSync {
             canonicalName: canonicalName,
             candidates: sorted,
             keeper: keeper,
-            artworkFileName: artworkCandidate?.sidecar.artworkFileName
+            artwork: artworkCandidate?.sidecar
         )
         let artworkData = artworkCandidate?.data
 
@@ -601,13 +604,14 @@ final class LibraryMetadataSync {
         canonicalName: String,
         candidates: [(sidecar: ArtistSidecar, folderURL: URL)],
         keeper: (sidecar: ArtistSidecar, folderURL: URL),
-        artworkFileName: String?
+        artwork: ArtistSidecar?
     ) -> ArtistSidecar {
         ArtistSidecar(
             id: keeper.sidecar.id,
             canonicalName: canonicalName,
             displayName: firstNonEmpty(candidates.map(\.sidecar.displayName)) ?? keeper.sidecar.displayName,
-            artworkFileName: artworkFileName,
+            artworkFileName: artwork?.artworkFileName,
+            artworkAttribution: artwork?.artworkAttribution,
             description: firstNonEmpty(candidates.map(\.sidecar.description)),
             genreTags: mergedTags(candidates.flatMap(\.sidecar.genreTags)),
             region: firstNonEmpty(candidates.map(\.sidecar.region)),

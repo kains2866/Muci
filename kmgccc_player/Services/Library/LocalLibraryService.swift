@@ -2218,17 +2218,33 @@ final class LocalLibraryService {
             let previousArtworkFileName = existing?.artworkFileName
             let metaURL = paths.artistMetaURL(for: sidecar.id)
             let data = try encoder.encode(persistedSidecar)
-            try data.write(to: metaURL, options: .atomic)
+            let artworkURL = persistedSidecar.artworkFileName.map { folder.appendingPathComponent($0) }
+            if let artworkURL, persistedSidecar.artworkFileName != previousArtworkFileName,
+               artworkData == nil, !fileManager.isReadableFile(atPath: artworkURL.path) {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            let stagesNewFile = artworkData != nil && artworkURL != nil
+                && persistedSidecar.artworkFileName != previousArtworkFileName
+            let canRemoveStagedFile = stagesNewFile
+                && artworkURL.map { !fileManager.fileExists(atPath: $0.path) } == true
+            if stagesNewFile, let artworkURL, let artworkData {
+                try artworkData.write(to: artworkURL, options: .atomic)
+            }
+            do {
+                try data.write(to: metaURL, options: .atomic)
+            } catch {
+                if canRemoveStagedFile, let artworkURL {
+                    try? fileManager.removeItem(at: artworkURL)
+                }
+                throw error
+            }
             if let previousArtworkFileName, previousArtworkFileName != persistedSidecar.artworkFileName {
                 let previousArtworkURL = folder.appendingPathComponent(previousArtworkFileName)
                 if fileManager.fileExists(atPath: previousArtworkURL.path) {
                     try? fileManager.removeItem(at: previousArtworkURL)
                 }
             }
-            if let artworkData, let fileName = persistedSidecar.artworkFileName {
-                let artworkURL = folder.appendingPathComponent(fileName)
-                // Artist pages save the whole sidecar on edits; keep the
-                // existing PNG bytes when the cover itself did not change.
+            if !stagesNewFile, let artworkData, let artworkURL {
                 if (try? Data(contentsOf: artworkURL)) != artworkData {
                     try artworkData.write(to: artworkURL, options: .atomic)
                 }

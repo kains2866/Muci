@@ -112,6 +112,7 @@ struct LibraryDetailHeaderView: View {
     @State private var isShowingArtistInfo = false
     @State private var isShowingAlbumInfo = false
     @State private var isShowingDescriptionReader = false
+    @State private var isShowingArtworkAttribution = false
     @State private var albumMotion: MotionArtworkResource?
 
     var body: some View {
@@ -589,6 +590,22 @@ struct LibraryDetailHeaderView: View {
         HStack(spacing: 10) {
             playButton
             editButton
+            if case .artist(let artist, _) = config, artist.hasArtwork, let attribution = artist.artworkAttribution {
+                let label = String(localized: "artist_artwork.wikimedia.credit", defaultValue: "Image attribution")
+                Button {
+                    isShowingArtworkAttribution.toggle()
+                } label: {
+                    Image(systemName: "info.circle")
+                }
+                .buttonStyle(AppPanelButtonStyle())
+                .accessibilityLabel(Text(label))
+                .help(label)
+                .popover(isPresented: $isShowingArtworkAttribution, arrowEdge: .bottom) {
+                    WikimediaArtworkCredit(attribution: attribution)
+                        .padding(12)
+                        .frame(idealWidth: 240)
+                }
+            }
         }
     }
 
@@ -1009,23 +1026,35 @@ struct ArtistInfoEditSheet: View {
     @State private var artworkMessage: String?
     @State private var artworkCandidates: [CoverCandidate] = []
     @State private var selectedArtworkCandidate: CoverCandidate?
+    @State private var wikimediaPortraits: [WikimediaArtistPortrait] = []
+    @State private var selectedWikimediaPortrait: WikimediaArtistPortrait?
+    @State private var wikimediaFilename: String?
+    @State private var wikimediaSearchTask: Task<Void, Never>?
+    @State private var wikimediaMessage: String?
+    @State private var isSaving = false
+    @State private var artistSaveFailure: String?
     @State private var selectedTab: EntityEditorTab = .artworkAndBasics
 
     var body: some View {
         metadataEntitySheet(
             title: "编辑艺人信息",
             systemImage: "person.crop.circle",
-            canSave: hasChanges,
+            canSave: hasChanges && !isSaving,
             tabs: [.artworkAndBasics, .details],
             selection: $selectedTab,
             onCancel: { dismiss() },
             onSave: save
         ) { tab in
+            if let artistSaveFailure {
+                Text(artistSaveFailure)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
             switch tab {
             case .artworkAndBasics:
                 artworkEditor(
-                    data: artworkData,
-                    fileURL: artworkData == nil ? entry.artworkFileURL : nil,
+                    data: selectedWikimediaPortrait?.data ?? artworkData,
+                    fileURL: selectedWikimediaPortrait == nil && artworkData == nil ? entry.artworkFileURL : nil,
                     derivativeStore: cacheServices.artworkDerivativeStore,
                     isLoading: isArtworkLookupInFlight,
                     error: artworkMessage,
@@ -1038,8 +1067,17 @@ struct ArtistInfoEditSheet: View {
                     generateArtwork: { generateArtwork() },
                     selectCandidate: { candidate in
                         selectedArtworkCandidate = candidate
-                        artworkData = candidate.imageData
+                        replaceArtwork(with: candidate.imageData)
                     }
+                )
+                WikimediaArtistArtworkSection(
+                    isSearching: wikimediaSearchTask != nil,
+                    message: wikimediaMessage,
+                    portraits: wikimediaPortraits,
+                    selectedID: selectedWikimediaPortrait?.id,
+                    attribution: selectedWikimediaPortrait?.attribution ?? (artworkData == entry.artworkData ? entry.artworkAttribution : nil),
+                    search: searchWikimediaArtwork,
+                    select: selectWikimediaPortrait
                 )
                 SettingsSection("基础信息") {
                     labeledField("艺人名称", prompt: "艺人名称", text: $displayName)
@@ -1071,6 +1109,11 @@ struct ArtistInfoEditSheet: View {
         }
         .tint(themeStore.accentColor)
         .onAppear(perform: load)
+        .onDisappear {
+            wikimediaSearchTask?.cancel()
+        }
+        .onChange(of: displayName) { _, _ in clearArtistSearches() }
+        .onChange(of: foreignName) { _, _ in clearArtistSearches() }
         .fileImporter(
             isPresented: $isImportingArtwork,
             allowedContentTypes: [UTType.jpeg, UTType.png, UTType.heic, UTType.tiff],
@@ -1091,6 +1134,7 @@ struct ArtistInfoEditSheet: View {
             || metadataFetchedAt != entry.metadataFetchedAt
             || metadataConfidence != entry.metadataConfidence
             || artworkData != entry.artworkData
+            || wikimediaFilename != nil
     }
 
     private func load() {
@@ -1121,8 +1165,15 @@ struct ArtistInfoEditSheet: View {
         draft.metadataFetchedAt = metadataFetchedAt
         draft.metadataConfidence = metadataConfidence
         draft.artworkData = artworkData
-        if artworkData != nil {
+        if let selectedWikimediaPortrait, let wikimediaFilename {
+            draft.artworkFileName = wikimediaFilename
+            draft.artworkFileURL = nil
+            draft.artworkAttribution = selectedWikimediaPortrait.attribution
+            draft.artworkData = selectedWikimediaPortrait.data
+        } else if artworkData != entry.artworkData {
             draft.artworkFileName = "artwork.png"
+            draft.artworkFileURL = nil
+            draft.artworkAttribution = nil
         }
         return draft
     }
@@ -1169,6 +1220,53 @@ struct ArtistInfoEditSheet: View {
         }
     }
 
+    private func searchWikimediaArtwork() {
+        guard wikimediaSearchTask == nil else { return }
+        let draft = currentDraft()
+        let name = draft.displayName
+        let alternateName = draft.foreignName
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        wikimediaPortraits = []
+        wikimediaMessage = nil
+        wikimediaSearchTask = Task {
+            defer { wikimediaSearchTask = nil }
+            do {
+                let portraits = try await WikimediaArtistArtworkService.shared.search(
+                    name: name, alternateName: alternateName, language: language
+                )
+                try Task.checkCancellation()
+                wikimediaPortraits = portraits
+                if portraits.isEmpty {
+                    wikimediaMessage = String(localized: "artist_artwork.wikimedia.empty", defaultValue: "No Wikimedia portraits found.")
+                }
+            } catch {
+                if !Task.isCancelled {
+                    wikimediaMessage = String(localized: "artist_artwork.wikimedia.failed", defaultValue: "Wikimedia search failed. Try again later.")
+                }
+            }
+        }
+    }
+
+    private func selectWikimediaPortrait(_ portrait: WikimediaArtistPortrait) {
+        selectedArtworkCandidate = nil
+        selectedWikimediaPortrait = portrait
+        wikimediaFilename = "wikimedia-\(UUID().uuidString).\(portrait.fileExtension)"
+    }
+
+    private func clearArtistSearches() {
+        wikimediaSearchTask?.cancel()
+        wikimediaPortraits = []
+        wikimediaMessage = nil
+        selectedWikimediaPortrait = nil
+        wikimediaFilename = nil
+    }
+
+    private func replaceArtwork(with data: Data) {
+        selectedWikimediaPortrait = nil
+        wikimediaFilename = nil
+        artworkData = data
+    }
+
     private func generateArtwork() {
         guard !isArtworkGenerationInFlight else { return }
         isArtworkGenerationInFlight = true
@@ -1189,7 +1287,7 @@ struct ArtistInfoEditSheet: View {
                     artworkMessage = "无法生成封面"
                     return
                 }
-                artworkData = pngData
+                replaceArtwork(with: pngData)
                 selectedArtworkCandidate = nil
             }
         }
@@ -1203,13 +1301,23 @@ struct ArtistInfoEditSheet: View {
     }
 
     private func save() {
+        guard !isSaving else { return }
         let updated = currentDraft()
+        isSaving = true
+        artistSaveFailure = nil
         Task {
-            await libraryVM.saveArtistEdits(original: entry, updated: updated)
-            await MainActor.run {
-                onSaved()
-                dismiss()
+            defer { isSaving = false }
+            guard await libraryVM.saveArtistEdits(
+                original: entry, updated: updated
+            ) else {
+                artistSaveFailure = String(
+                    localized: "artist_artwork.wikimedia.save_failed",
+                    defaultValue: "Could not save artist changes."
+                )
+                return
             }
+            onSaved()
+            dismiss()
         }
     }
 
@@ -1218,7 +1326,7 @@ struct ArtistInfoEditSheet: View {
         let didStartAccess = url.startAccessingSecurityScopedResource()
         defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
         guard let imported = normalizedImportedArtwork(from: url) else { return }
-        artworkData = imported.pngData
+        replaceArtwork(with: imported.pngData)
         selectedArtworkCandidate = nil
     }
 }

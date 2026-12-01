@@ -206,6 +206,14 @@ run_step "LibraryNormalization regression" 240 \
 run_step "QQ artist artwork regression" 240 \
   /bin/bash "$ROOT/Tests/run_qqmusic_artist_artwork_regression.sh"
 
+WIKIMEDIA_ARTWORK_EXECUTABLE="$WORK_DIR/wikimedia-artist-artwork-regression"
+run_step "Wikimedia artist artwork regression" 120 \
+  xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
+    "$ROOT/kmgccc_player/Services/Cover/WikimediaArtistArtworkService.swift" \
+    "$ROOT/Tests/WikimediaArtistArtworkRegressionTests.swift" \
+    -o "$WIKIMEDIA_ARTWORK_EXECUTABLE"
+run_step "Wikimedia artist artwork regression execution" 60 "$WIKIMEDIA_ARTWORK_EXECUTABLE"
+
 # Integration tests share app-global state and sockets; parallel test classes have
 # caused job-cancellation flakes, so the merge gate runs XCTest serially. Re-check
 # isolation here: the whole window from now until the step ends is when a foreign

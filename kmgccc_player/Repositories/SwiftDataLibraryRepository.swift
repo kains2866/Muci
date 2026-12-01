@@ -1880,11 +1880,13 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
     }
 
     private func writeArtistEntryToDisk(_ entry: ArtistEntry) throws -> ArtistEntry {
+        let artworkAttribution = entry.artworkFileName?.hasPrefix("wikimedia-") == true ? entry.artworkAttribution : nil
         let sidecar = ArtistSidecar(
             id: entry.id,
             canonicalName: entry.canonicalName,
             displayName: entry.displayName,
             artworkFileName: entry.artworkFileName,
+            artworkAttribution: artworkAttribution,
             description: entry.description.isEmpty ? nil : entry.description,
             genreTags: entry.genreTags,
             region: entry.region.isEmpty ? nil : entry.region,
@@ -1914,6 +1916,7 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
         try libraryService.writeArtistSidecar(sidecar, artworkData: copiedArtworkData)
         var persistedEntry = entry
         persistedEntry.artworkFileURL = destinationArtworkURL
+        persistedEntry.artworkAttribution = artworkAttribution
         if persistedEntry.existingArtworkURL != nil {
             persistedEntry.artworkData = nil
         }
@@ -1986,12 +1989,14 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
             return merged
         }
 
+        let artwork = preferred.artworkFileName != nil ? preferred : fallback
         return ArtistEntry(
             id: fallback.id,
             canonicalName: canonicalName,
             displayName: displayName,
-            artworkFileName: preferred.artworkFileName ?? fallback.artworkFileName,
-            artworkFileURL: preferred.artworkFileURL ?? fallback.artworkFileURL,
+            artworkFileName: artwork.artworkFileName,
+            artworkFileURL: artwork.artworkFileURL,
+            artworkAttribution: artwork.artworkAttribution,
             description: preferred.description.isEmpty ? fallback.description : preferred.description,
             genreTags: preferred.genreTags.isEmpty ? fallback.genreTags : preferred.genreTags,
             region: preferred.region.isEmpty ? fallback.region : preferred.region,
@@ -2000,7 +2005,7 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
             metadataSource: preferred.metadataSource ?? fallback.metadataSource,
             metadataFetchedAt: preferred.metadataFetchedAt ?? fallback.metadataFetchedAt,
             metadataConfidence: preferred.metadataConfidence ?? fallback.metadataConfidence,
-            artworkData: preferred.artworkData ?? fallback.artworkData,
+            artworkData: artwork.artworkData,
             createdAt: min(preferred.createdAt, fallback.createdAt),
             updatedAt: Date(),
             trackCount: max(preferred.trackCount, fallback.trackCount),

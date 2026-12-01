@@ -336,7 +336,8 @@ final class ImportImmediateEnrichmentEngine {
         let result = MetadataDetailCoordinator.shared.applyMissingFields(detail, to: entry)
         guard result.changed else { return false }
         return await commitMetadataEntry(id: result.value.id) {
-            let latest = await self.latestArtistEntry(canonical: canonical, displayName: artist)
+            let latest = await self.latestArtistEntry(canonical: canonical, displayName: artist, id: entry.id)
+            guard latest.canonicalName == canonical else { return }
             let fresh = MetadataDetailCoordinator.shared.applyMissingFields(detail, to: latest)
             if fresh.changed {
                 try await self.repository.updateArtistEntry(fresh.value)
@@ -347,13 +348,16 @@ final class ImportImmediateEnrichmentEngine {
     private func applyArtistArtworkData(_ data: Data, artist: String) async -> Bool {
         let canonical = LibraryNormalization.normalizeArtist(artist)
         guard canonical != LibraryNormalization.normalizeArtist(nil) else { return false }
-        var entry = await latestArtistEntry(canonical: canonical, displayName: artist)
+        let entry = await latestArtistEntry(canonical: canonical, displayName: artist)
         guard !entry.hasArtwork else { return false }
-        entry.artworkData = data
-        entry.artworkFileName = "artwork.png"
-        entry.updatedAt = Date()
         return await commitMetadataEntry(id: entry.id) {
-            try await self.repository.updateArtistEntry(entry)
+            var latest = await self.latestArtistEntry(canonical: canonical, displayName: artist, id: entry.id)
+            guard latest.canonicalName == canonical, !latest.hasArtwork else { return }
+            latest.artworkData = data
+            latest.artworkFileName = "artwork.png"
+            latest.artworkAttribution = nil
+            latest.updatedAt = Date()
+            try await self.repository.updateArtistEntry(latest)
         }
     }
 
@@ -414,15 +418,15 @@ final class ImportImmediateEnrichmentEngine {
         }
     }
 
-    private func latestArtistEntry(canonical: String, displayName: String) async -> ArtistEntry {
+    private func latestArtistEntry(canonical: String, displayName: String, id: UUID? = nil) async -> ArtistEntry {
         let entries = await repository.fetchArtistEntries()
-        if let entry = entries.first(where: { $0.canonicalName == canonical }) {
+        if let entry = entries.first(where: { $0.canonicalName == canonical || $0.id == id }) {
             return entry
         }
 
         let now = Date()
         return ArtistEntry(
-            id: UUID(),
+            id: id ?? UUID(),
             canonicalName: canonical,
             displayName: LibraryNormalization.displayArtist(displayName),
             createdAt: now,

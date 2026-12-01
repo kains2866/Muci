@@ -3463,21 +3463,25 @@ final class LibraryViewModel {
                 return false
             }
 
-            guard var current = artistEntries.first(where: { $0.id == entry.id }) else {
-                return false
-            }
-            guard allowReplacingExistingArtwork || !hasPersistedArtistArtwork(current) else {
-                return false
-            }
+            return await performOwnedLibraryMutation(rejectingWith: false) {
+                let entries = await self.repository.fetchArtistEntries()
+                guard var current = entries.first(where: {
+                    $0.id == entry.id && $0.canonicalName == entry.canonicalName
+                }), allowReplacingExistingArtwork || !self.hasPersistedArtistArtwork(current) else {
+                    return false
+                }
 
-            current.artworkFileName = "artwork.png"
-            current.artworkData = selected.imageData
-            await saveArtistEntry(current)
-            Log.info(
-                "[QQMusicCover] artist \(reason) applied source=\(selected.source.shortLabel) confidence=\(String(format: "%.2f", selected.confidence)) artist=\(entry.displayName)",
-                category: .import
-            )
-            return true
+                current.artworkFileName = "artwork.png"
+                current.artworkFileURL = nil
+                current.artworkData = selected.imageData
+                current.artworkAttribution = nil
+                try await self.saveArtistEntryWithoutOwnership(current)
+                Log.info(
+                    "[QQMusicCover] artist \(reason) applied source=\(selected.source.shortLabel) confidence=\(String(format: "%.2f", selected.confidence)) artist=\(entry.displayName)",
+                    category: .import
+                )
+                return true
+            }
         } catch {
             Log.warning(
                 "[QQMusicCover] artist \(reason) failed artist=\(entry.displayName) reason=\(error)",
@@ -3491,17 +3495,35 @@ final class LibraryViewModel {
         entry.hasArtwork
     }
 
-    func saveArtistEdits(original: ArtistEntry, updated: ArtistEntry) async {
-        await performOwnedLibraryMutation(rejectingWith: ()) {
-            try await self.saveArtistEditsWithoutOwnership(original: original, updated: updated)
+    @discardableResult
+    func saveArtistEdits(
+        original: ArtistEntry,
+        updated: ArtistEntry
+    ) async -> Bool {
+        await performOwnedLibraryMutation(rejectingWith: false) {
+            try await self.saveArtistEditsWithoutOwnership(
+                original: original, updated: updated
+            )
         }
     }
 
-    private func saveArtistEditsWithoutOwnership(original: ArtistEntry, updated: ArtistEntry) async throws {
+    private func saveArtistEditsWithoutOwnership(
+        original: ArtistEntry,
+        updated: ArtistEntry
+    ) async throws -> Bool {
         let trimmedName = updated.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
+        guard !trimmedName.isEmpty else { return false }
 
         var persisted = updated
+        let artworkChanged = updated.artworkFileName != original.artworkFileName
+            || updated.artworkData != original.artworkData
+            || updated.artworkAttribution != original.artworkAttribution
+        if !artworkChanged, let latest = artistEntries.first(where: { $0.id == original.id }) {
+            persisted.artworkFileName = latest.artworkFileName
+            persisted.artworkFileURL = latest.artworkFileURL
+            persisted.artworkData = latest.artworkData
+            persisted.artworkAttribution = latest.artworkAttribution
+        }
         persisted.displayName = trimmedName
         persisted.canonicalName = LibraryNormalization.normalizeArtist(trimmedName)
         persisted.recordManualMetadataEdits(since: original)
@@ -3524,6 +3546,7 @@ final class LibraryViewModel {
         albumEntries = await repository.fetchAlbumEntries()
         await finishRepositoryTrackUpdates()
         markRefreshTrigger(affectsHome: true)
+        return true
     }
 
     func saveAlbumEntry(_ entry: AlbumEntry) async {

@@ -148,6 +148,64 @@ final class LibraryPathsTests: XCTestCase {
         XCTAssertNotEqual(secondService.loadLibraryOrderingSidecar(), expected)
     }
 
+    func testWikimediaArtistArtworkSurvivesReloadAndCanBeReplaced() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("muci-wikimedia-artwork-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = kmgccc_player.LibraryPaths(rootURL: root)
+        let service = kmgccc_player.LocalLibraryService(
+            paths: paths,
+            preferenceStatsService: kmgccc_player.PreferenceStatsService()
+        )
+        let artistID = UUID()
+        let now = Date()
+        let originalData = Data([0x45])
+        let commonsData = Data([0x67])
+        let artistFolder = paths.artistFolderURL(for: artistID)
+        let originalArtwork = artistFolder.appendingPathComponent("artwork.png")
+        let commonsArtwork = artistFolder.appendingPathComponent("wikimedia-portrait.jpg")
+        let attribution = kmgccc_player.WikimediaArtistArtworkAttribution(
+            artistID: "Q1",
+            filePage: try XCTUnwrap(URL(string: "https://commons.wikimedia.org/wiki/File:Portrait.jpg")),
+            author: "Photographer",
+            credit: nil,
+            licenseName: "CC BY 4.0",
+            licenseURL: URL(string: "https://creativecommons.org/licenses/by/4.0/")
+        )
+
+        let original = kmgccc_player.ArtistSidecar(
+            id: artistID, canonicalName: "artist", displayName: "Artist",
+            artworkFileName: "artwork.png", createdAt: now, updatedAt: now
+        )
+        try service.writeArtistSidecar(original, artworkData: originalData)
+        XCTAssertNil(service.loadArtistSidecar(artistID: artistID)?.artworkAttribution)
+
+        let replacement = kmgccc_player.ArtistSidecar(
+            id: artistID, canonicalName: "artist", displayName: "Artist",
+            artworkFileName: "wikimedia-portrait.jpg", artworkAttribution: attribution,
+            createdAt: now, updatedAt: now
+        )
+        try FileManager.default.createDirectory(at: commonsArtwork, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try service.writeArtistSidecar(replacement, artworkData: commonsData))
+        XCTAssertEqual(service.loadArtistSidecar(artistID: artistID)?.artworkFileName, "artwork.png")
+        XCTAssertEqual(try Data(contentsOf: originalArtwork), originalData)
+        try FileManager.default.removeItem(at: commonsArtwork)
+
+        try service.writeArtistSidecar(replacement, artworkData: commonsData)
+        let reopened = try XCTUnwrap(service.loadArtistSidecar(artistID: artistID))
+        XCTAssertEqual(reopened.artworkAttribution, attribution)
+        XCTAssertEqual(try Data(contentsOf: commonsArtwork), commonsData)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: originalArtwork.path))
+
+        XCTAssertThrowsError(try service.writeArtistSidecar(original, artworkData: nil))
+        XCTAssertEqual(service.loadArtistSidecar(artistID: artistID)?.artworkAttribution, attribution)
+        XCTAssertEqual(try Data(contentsOf: commonsArtwork), commonsData)
+
+        try service.writeArtistSidecar(original, artworkData: originalData)
+        XCTAssertNil(service.loadArtistSidecar(artistID: artistID)?.artworkAttribution)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: commonsArtwork.path))
+    }
+
     func testEntityMetadataWritesPreserveCustomTrackOrdering() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("kmgccc-entity-ordering-\(UUID().uuidString)", isDirectory: true)
