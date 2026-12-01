@@ -51,7 +51,7 @@ PopupLab 与播放器共用 `Tools/PopupLab/Sources/PopupKit`。Xcode 主 target
 | 听感标定 | 片段选择、四阶段调节、结果 | 原有 sheet；共享页眉和紧凑固定操作组，预览恢复与设备切换语义保留 |
 | 崩溃反馈 | 操作说明、保存报告、发送 | sheet；共享框架，保留文字限制、导出和 Command-Return 发送 |
 | 轻量选择与提示 | 共享选项菜单、输出设备、播放顺序 / 滚轮 / 上报 / Shift 提示 | 原生 popover / NSPopover 或原有内嵌提示；紧凑内容，保留锚点和自动消失 |
-| 设置 | 完整设置、全屏快捷外观 | 完整设置保留 NavigationSplitView；快捷外观保留原有嵌入设置布局与材质，不采用弹窗框架 |
+| 设置 | 完整设置、全屏快捷外观 | 完整设置使用可调整宽度的侧栏，开关固定在红绿灯右侧；快捷外观使用嵌入设置布局与材质 |
 | 更新、文件和权限 | WhatsNewKit、Sparkle、Open / Save Panel、fileImporter / fileExporter、系统权限 | 保留组件或系统内容；WhatsNew 的 NSPanel 外层使用共享表面 |
 | 拖入提示 | 主窗口内释放以导入 | 原有覆盖层和动效，复用共享玻璃表面 |
 

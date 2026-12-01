@@ -18,7 +18,10 @@ struct PopupWindowChromeRegressionTests {
             contentSize: NSSize(width: 600, height: 560),
             closable: false
         )
-        let settings = AppPopupWindowChrome.makeSettingsWindow(title: "Test settings")
+        let sidebarState = SettingsSidebarState()
+        let settings = AppPopupWindowChrome.makeSettingsWindow(
+            title: "Test settings", onToggleSidebar: sidebarState.toggle
+        )
         let mainWindow = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
             styleMask: [.titled, .closable],
@@ -69,7 +72,7 @@ struct PopupWindowChromeRegressionTests {
         check(settings.canBecomeKey && !settings.canBecomeMain,
               "Settings can receive keyboard input while preserving the main window")
 
-        let splitView = NSHostingView(rootView: NavigationSplitView {
+        let splitView = NSHostingView(rootView: SettingsSplitView(sidebarState: sidebarState, sidebarWidth: (180, 200, 300)) {
             Text("Categories")
         } detail: {
             Text("General")
@@ -78,9 +81,26 @@ struct PopupWindowChromeRegressionTests {
         settings.contentView = splitView
         settings.orderFront(nil)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
-        check(settings.toolbar?.items.contains { item in
-            item.itemIdentifier == .toggleSidebar || item.itemIdentifier.rawValue.hasSuffix(".toggleSidebar")
-        } == true, "Settings offers the native sidebar toggle")
+
+        if let accessory = settings.titlebarAccessoryViewControllers.first,
+           let zoom = settings.standardWindowButton(.zoomButton) {
+            let expanded = accessory.view.convert(accessory.view.bounds, to: nil)
+            let trafficLight = zoom.convert(zoom.bounds, to: nil)
+            check(accessory.layoutAttribute == .left && expanded.minX >= trafficLight.maxX &&
+                  expanded.minX - trafficLight.maxX <= 16 && abs(expanded.midY - trafficLight.midY) < 1,
+                  "Settings attaches the sidebar button beside the traffic lights")
+            sidebarState.toggle()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4))
+            let collapsed = accessory.view.convert(accessory.view.bounds, to: nil)
+            check(sidebarState.visibility == .detailOnly && collapsed == expanded,
+                  "Collapsing the sidebar preserves the title-bar button position")
+            sidebarState.toggle()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4))
+            check(sidebarState.visibility == .all && accessory.view.convert(accessory.view.bounds, to: nil) == expanded,
+                  "Restoring the sidebar preserves the title-bar button position")
+        } else {
+            check(false, "Settings offers a sidebar toggle in both states")
+        }
         check(splitView.convert(splitView.bounds, to: nil).maxY == settings.frame.height,
               "Settings hosts the split view through the native title bar so it can apply the toolbar inset once")
         if let close = settings.standardWindowButton(.closeButton) {

@@ -180,6 +180,7 @@ run_step "Popup window chrome regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
     "$ROOT/kmgccc_player/AppKit/AppPopupWindowChrome.swift" \
     "$ROOT/kmgccc_player/Views/Settings/DataManagement/SettingsLibraryImportRequest.swift" \
+    "$ROOT/kmgccc_player/Views/Settings/SettingsSplitView.swift" \
     "$ROOT/Tests/PopupWindowChromeRegressionTests.swift" \
     -o "$POPUP_CHROME_EXECUTABLE"
 run_step "Popup window chrome regression execution" 60 "$POPUP_CHROME_EXECUTABLE"

@@ -57,10 +57,13 @@ final class SettingsWindowPresenter: NSObject, NSWindowDelegate, ObservableObjec
         }
         let settings = AppSettings.shared
         let theme = ThemeStore.shared
+        let sidebarState = SettingsSidebarState()
         let window = AppPopupWindowChrome.makeSettingsWindow(
-            title: NSLocalizedString("settings.title", comment: "Settings window title")
+            title: NSLocalizedString("settings.title", comment: "Settings window title"),
+            onToggleSidebar: sidebarState.toggle
         )
         let content = SettingsView(
+            sidebarState: sidebarState,
             hasActiveLibrarySession: true,
             onRequestClose: { [weak window] in window?.performClose(nil) }
         )

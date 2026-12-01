@@ -16,6 +16,7 @@ import SwiftUI
 struct SettingsView: View {
     var hasActiveLibrarySession = false
     var onRequestClose: () -> Void
+    let sidebarState: SettingsSidebarState
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppSettings.self) private var settings
@@ -29,7 +30,6 @@ struct SettingsView: View {
     // MARK: - Navigation State
 
     @State private var selection: SettingsCategory = .general
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var subpagePath: [SettingsSubpage] = []
     @State private var searchText = ""
     @State private var selectedSearchResultID: String?
@@ -38,9 +38,11 @@ struct SettingsView: View {
     @State private var pendingAppearanceMode: AppSettings.AppearanceMode?
 
     init(
+        sidebarState: SettingsSidebarState,
         hasActiveLibrarySession: Bool = false,
         onRequestClose: @escaping () -> Void = {}
     ) {
+        self.sidebarState = sidebarState
         self.hasActiveLibrarySession = hasActiveLibrarySession
         self.onRequestClose = onRequestClose
     }
@@ -65,7 +67,10 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        SettingsSplitView(
+            sidebarState: sidebarState,
+            sidebarWidth: (GlassStyleTokens.sidebarMinWidth, GlassStyleTokens.sidebarWidth, 300)
+        ) {
             SettingsSidebarView(
                 selection: $selection,
                 searchText: $searchText,
@@ -73,11 +78,6 @@ struct SettingsView: View {
                 selectedResultID: selectedSearchResultID,
                 selectResult: selectSearchResult
             )
-                .navigationSplitViewColumnWidth(
-                    min: GlassStyleTokens.sidebarMinWidth,
-                    ideal: GlassStyleTokens.sidebarWidth,
-                    max: 300
-                )
         } detail: {
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
@@ -127,7 +127,6 @@ struct SettingsView: View {
                 .environment(\.settingsSearchRequest, searchRequest)
             }
         }
-        .navigationSplitViewStyle(.prominentDetail)
         .appPopupAppearance()
         .tint(themeStore.accentColor)
         .accentColor(themeStore.accentColor)
@@ -529,7 +528,7 @@ struct SettingsWindowGroupBoxStyle: GroupBoxStyle {
     let playerVM = PlayerViewModel(playbackService: playbackService, levelMeter: levelMeter)
     let lyricsVM = LyricsViewModel()
 
-    SettingsView()
+    SettingsView(sidebarState: SettingsSidebarState())
         .environment(LEDMeterService())
         .environment(playerVM)
         .environment(lyricsVM)
