@@ -3498,27 +3498,45 @@ final class LibraryViewModel {
     @discardableResult
     func saveArtistEdits(
         original: ArtistEntry,
-        updated: ArtistEntry
+        updated: ArtistEntry,
+        wikidataFields: WikidataArtistFields? = nil,
+        explicitWikidataClears: Set<String> = []
     ) async -> Bool {
         await performOwnedLibraryMutation(rejectingWith: false) {
             try await self.saveArtistEditsWithoutOwnership(
-                original: original, updated: updated
+                original: original, updated: updated, wikidataFields: wikidataFields,
+                explicitWikidataClears: explicitWikidataClears
             )
         }
     }
 
     private func saveArtistEditsWithoutOwnership(
         original: ArtistEntry,
-        updated: ArtistEntry
+        updated: ArtistEntry,
+        wikidataFields: WikidataArtistFields?,
+        explicitWikidataClears: Set<String>
     ) async throws -> Bool {
         let trimmedName = updated.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return false }
+
+        let usesLatestMetadata = wikidataFields != nil || !explicitWikidataClears.isEmpty
+        let latest: ArtistEntry?
+        if usesLatestMetadata {
+            let entries = await repository.fetchArtistEntries()
+            latest = entries.first {
+                $0.id == original.id && $0.canonicalName == original.canonicalName
+            }
+            guard latest != nil else { return false }
+            if wikidataFields != nil, LibraryNormalization.normalizeArtist(trimmedName) != original.canonicalName { return false }
+        } else {
+            latest = artistEntries.first { $0.id == original.id }
+        }
 
         var persisted = updated
         let artworkChanged = updated.artworkFileName != original.artworkFileName
             || updated.artworkData != original.artworkData
             || updated.artworkAttribution != original.artworkAttribution
-        if !artworkChanged, let latest = artistEntries.first(where: { $0.id == original.id }) {
+        if !artworkChanged, let latest {
             persisted.artworkFileName = latest.artworkFileName
             persisted.artworkFileURL = latest.artworkFileURL
             persisted.artworkData = latest.artworkData
@@ -3527,9 +3545,15 @@ final class LibraryViewModel {
         persisted.displayName = trimmedName
         persisted.canonicalName = LibraryNormalization.normalizeArtist(trimmedName)
         persisted.recordManualMetadataEdits(since: original)
+        if usesLatestMetadata, let latest {
+            persisted = (wikidataFields ?? .empty).applying(
+                to: persisted, basedOn: original, latest: latest, explicitClears: explicitWikidataClears
+            )
+        }
         persisted.updatedAt = Date()
 
-        try await repository.applyArtistEdits(original: original, updated: persisted)
+        let repositoryOriginal = usesLatestMetadata ? (latest ?? original) : original
+        try await repository.applyArtistEdits(original: repositoryOriginal, updated: persisted)
         currentSelection = .artist(persisted.canonicalName)
         await invalidateDetailSelectionCachesIfNeeded(
             selectionIdentities: selectionIdentityVariants(

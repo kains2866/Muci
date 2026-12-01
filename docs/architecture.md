@@ -131,6 +131,8 @@ TTML 歌词文本
 
 艺人编辑页通过 Wikidata 识别条目并从 Wikimedia Commons 获取照片候选、可核对的实际图片尺寸及每张图的授权。用户选择并保存后，Commons 文件页、作者、署名和许可随图片引用写入艺人 sidecar。常规补全继续使用已有艺人头像来源；Wikimedia 检索独立发起，结果等待用户确认。
 
+艺人编辑页的 Wikidata 资料检索独立列出可补的外文名、流派和地区。团体地区取来源国，个人地区取国籍。用户确认候选并保存时，从当前曲库会话重新读取艺人，保留已有和手工字段，只填仍缺失的资料。
+
 `NowPlayingPresentation` 发布当前封面数据和 identity，`NowPlayingHostView` 等待完整图片解码后保持封面图片、checksum 和 track identity 原子切换。`ThemeStore` 是颜色状态 owner：按封面 identity/checksum 去重，复用 `ArtworkAssetStore` 或执行颜色分析，生成 `SemanticPalette`。普通皮肤、全屏、原生歌词和 AMLL 网格背景都消费这套语义颜色。新封面尚未完成分析时暂时保留上一张封面的主题，避免切歌时闪回默认色。
 
 本地音频分析使用 `RendererPlaybackPipeline` 解码得到的 canonical PCM，按 synchronizer 时间与应用的分析 lead 投递至共享 `AudioAnalysisHub`，不在提前解码时立即发布。hub 持有共享 FFT 结果，再由 `LEDMeterService` 与 `AudioVisualizationService` 消费；`LEDMeterServiceProvider` 根据播放态和消费者数量管理这些服务的启停与分发，创建消费者无需创建输出对象。外部播放由协调器切换到 `ExternalPlaybackSpectrumSimulator`，provider 只在播放且有消费者时轮询。频谱视图订阅共享 provider。开发用 `SpectrumRecorder` 同样使用 renderer 和定时 PCM 输入。

@@ -214,6 +214,16 @@ run_step "Wikimedia artist artwork regression" 120 \
     -o "$WIKIMEDIA_ARTWORK_EXECUTABLE"
 run_step "Wikimedia artist artwork regression execution" 60 "$WIKIMEDIA_ARTWORK_EXECUTABLE"
 
+WIKIDATA_METADATA_EXECUTABLE="$WORK_DIR/wikidata-artist-metadata-regression"
+run_step "Wikidata artist metadata regression" 120 \
+  xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
+    "$ROOT/kmgccc_player/Models/ArtistEntry.swift" \
+    "$ROOT/kmgccc_player/Services/Cover/WikimediaArtistArtworkService.swift" \
+    "$ROOT/kmgccc_player/Services/Cover/WikidataArtistMetadataService.swift" \
+    "$ROOT/Tests/WikidataArtistMetadataRegressionTests.swift" \
+    -o "$WIKIDATA_METADATA_EXECUTABLE"
+run_step "Wikidata artist metadata regression execution" 60 "$WIKIDATA_METADATA_EXECUTABLE"
+
 # Integration tests share app-global state and sockets; parallel test classes have
 # caused job-cancellation flakes, so the merge gate runs XCTest serially. Re-check
 # isolation here: the whole window from now until the step ends is when a foreign

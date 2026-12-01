@@ -313,3 +313,12 @@
 "artist_artwork.wikimedia.file" = "Commons 原图页面";
 "artist_artwork.wikimedia.credit" = "图片署名";
 "artist_artwork.wikimedia.save_failed" = "无法保存艺人修改。";
+"artist_metadata.wikidata.search" = "查找缺失的艺人资料";
+"artist_metadata.wikidata.save_name" = "请先保存新的艺人名称，再搜索 Wikidata。";
+"artist_metadata.wikidata.confirm" = "请选择正确的艺人。保存时只补全仍缺失的字段。";
+"artist_metadata.wikidata.name" = "外文名";
+"artist_metadata.wikidata.genres" = "流派";
+"artist_metadata.wikidata.region" = "地区";
+"artist_metadata.wikidata.no_missing" = "这条资料没有可补全的字段。";
+"artist_metadata.wikidata.empty" = "没有找到可用的 Wikidata 艺人资料。";
+"artist_metadata.wikidata.failed" = "Wikidata 检索失败，请稍后重试。";

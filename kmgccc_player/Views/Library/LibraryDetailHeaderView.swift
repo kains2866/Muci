@@ -1031,6 +1031,11 @@ struct ArtistInfoEditSheet: View {
     @State private var wikimediaFilename: String?
     @State private var wikimediaSearchTask: Task<Void, Never>?
     @State private var wikimediaMessage: String?
+    @State private var wikidataCandidates: [WikidataArtistMetadataCandidate] = []
+    @State private var selectedWikidataCandidate: WikidataArtistMetadataCandidate?
+    @State private var wikidataSearchTask: Task<Void, Never>?
+    @State private var wikidataMessage: String?
+    @State private var editedWikidataFields: Set<String> = []
     @State private var isSaving = false
     @State private var artistSaveFailure: String?
     @State private var selectedTab: EntityEditorTab = .artworkAndBasics
@@ -1091,11 +1096,23 @@ struct ArtistInfoEditSheet: View {
                     fetchMetadata()
                 }
 
+                WikidataArtistMetadataSection(
+                    isSearching: wikidataSearchTask != nil,
+                    message: wikidataMessage,
+                    candidates: wikidataCandidates,
+                    selectedID: selectedWikidataCandidate?.id,
+                    canSearch: canSearchWikidata,
+                    original: entry,
+                    draft: currentDraft(),
+                    search: searchWikidataMetadata,
+                    select: { selectedWikidataCandidate = $0 }
+                )
+
                 SettingsSection("详细信息") {
                     VStack(alignment: .leading, spacing: TrackInfoEditorLayout.rowSpacing) {
-                        labeledField("流派 / 标签", prompt: "用逗号分隔", text: $genreTagsText)
-                        labeledField("地区", prompt: "地区", text: $region)
-                        labeledField("外文名", prompt: "外文名", text: $foreignName)
+                        labeledField("流派 / 标签", prompt: "用逗号分隔", text: artistMetadataField($genreTagsText, named: "genreTags"))
+                        labeledField("地区", prompt: "地区", text: artistMetadataField($region, named: "region"))
+                        labeledField("外文名", prompt: "外文名", text: artistMetadataField($foreignName, named: "foreignName"))
                     }
                 }
 
@@ -1111,6 +1128,7 @@ struct ArtistInfoEditSheet: View {
         .onAppear(perform: load)
         .onDisappear {
             wikimediaSearchTask?.cancel()
+            wikidataSearchTask?.cancel()
         }
         .onChange(of: displayName) { _, _ in clearArtistSearches() }
         .onChange(of: foreignName) { _, _ in clearArtistSearches() }
@@ -1135,6 +1153,8 @@ struct ArtistInfoEditSheet: View {
             || metadataConfidence != entry.metadataConfidence
             || artworkData != entry.artworkData
             || wikimediaFilename != nil
+            || wikidataFields != nil
+            || !explicitWikidataClears.isEmpty
     }
 
     private func load() {
@@ -1165,6 +1185,7 @@ struct ArtistInfoEditSheet: View {
         draft.metadataFetchedAt = metadataFetchedAt
         draft.metadataConfidence = metadataConfidence
         draft.artworkData = artworkData
+        draft.manuallyEditedFields.formUnion(explicitWikidataClears)
         if let selectedWikimediaPortrait, let wikimediaFilename {
             draft.artworkFileName = wikimediaFilename
             draft.artworkFileURL = nil
@@ -1259,6 +1280,69 @@ struct ArtistInfoEditSheet: View {
         wikimediaMessage = nil
         selectedWikimediaPortrait = nil
         wikimediaFilename = nil
+        wikidataSearchTask?.cancel()
+        wikidataCandidates = []
+        selectedWikidataCandidate = nil
+        wikidataMessage = nil
+    }
+
+    private var wikidataFields: WikidataArtistFields? {
+        guard canSearchWikidata,
+              let fields = selectedWikidataCandidate?.fields.missing(in: entry).missing(in: currentDraft()),
+              !fields.isEmpty else { return nil }
+        return fields
+    }
+
+    private var canSearchWikidata: Bool {
+        LibraryNormalization.normalizeArtist(currentDraft().displayName) == entry.canonicalName
+    }
+
+    private var explicitWikidataClears: Set<String> {
+        let emptyFields = [
+            "genreTags": parsedGenreTags(from: genreTagsText).isEmpty,
+            "region": optionalTrimmed(region) == nil,
+            "foreignName": optionalTrimmed(foreignName) == nil
+        ]
+        return editedWikidataFields.filter { emptyFields[$0] == true }
+    }
+
+    private func artistMetadataField(_ value: Binding<String>, named field: String) -> Binding<String> {
+        Binding(get: { value.wrappedValue }, set: {
+            editedWikidataFields.insert(field)
+            value.wrappedValue = $0
+        })
+    }
+
+    private func searchWikidataMetadata() {
+        guard wikidataSearchTask == nil, canSearchWikidata else { return }
+        let draft = currentDraft()
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        wikidataCandidates = []
+        selectedWikidataCandidate = nil
+        wikidataMessage = nil
+        wikidataSearchTask = Task {
+            defer { wikidataSearchTask = nil }
+            do {
+                wikidataCandidates = try await WikidataArtistMetadataService.shared.search(
+                    name: draft.displayName, alternateName: draft.foreignName, language: language
+                )
+                if Task.isCancelled {
+                    wikidataCandidates = []
+                } else if wikidataCandidates.isEmpty {
+                    wikidataMessage = String(
+                        localized: "artist_metadata.wikidata.empty",
+                        defaultValue: "No matching Wikidata artist with usable information."
+                    )
+                }
+            } catch {
+                if !Task.isCancelled {
+                    wikidataMessage = String(
+                        localized: "artist_metadata.wikidata.failed",
+                        defaultValue: "Wikidata search failed. Try again later."
+                    )
+                }
+            }
+        }
     }
 
     private func replaceArtwork(with data: Data) {
@@ -1303,12 +1387,15 @@ struct ArtistInfoEditSheet: View {
     private func save() {
         guard !isSaving else { return }
         let updated = currentDraft()
+        let fieldsToFill = wikidataFields
+        let explicitClears = explicitWikidataClears
         isSaving = true
         artistSaveFailure = nil
         Task {
             defer { isSaving = false }
             guard await libraryVM.saveArtistEdits(
-                original: entry, updated: updated
+                original: entry, updated: updated, wikidataFields: fieldsToFill,
+                explicitWikidataClears: explicitClears
             ) else {
                 artistSaveFailure = String(
                     localized: "artist_artwork.wikimedia.save_failed",
