@@ -13,11 +13,13 @@ private final class ToolbarSearchField: NSSearchField {
         guard let responder = window?.firstResponder,
               responder === self || responder === currentEditor() else { return }
 
-        let surface = bounds.insetBy(dx: 1, dy: 1)
+        let surface = bounds.insetBy(dx: 4, dy: 2)
         let radius = surface.height / 2
-        let opacity: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 0.22 : 0.11
-        NSColor.labelColor.withAlphaComponent(opacity).setFill()
-        NSBezierPath(roundedRect: surface, xRadius: radius, yRadius: radius).fill()
+        let opacity: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 0.65 : 0.35
+        NSColor.labelColor.withAlphaComponent(opacity).setStroke()
+        let searchFocusOutline = NSBezierPath(roundedRect: surface, xRadius: radius, yRadius: radius)
+        searchFocusOutline.lineWidth = 1
+        searchFocusOutline.stroke()
     }
 }
 

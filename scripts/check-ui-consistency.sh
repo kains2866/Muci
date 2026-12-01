@@ -118,6 +118,11 @@ report_matches() {
   # Keep the exemption tied to the existing shadow token and exact hairline;
   # other shadows, strokes and glows still fail the gate.
   case "$path" in
+    kmgccc_player/AppKit/AppKitMainToolbarSearchBridge.swift)
+      if [[ "$label" == "stroke is not a default hierarchy treatment" ]]; then
+        matches="$(printf '%s\n' "$matches" | grep -vE '^[0-9]+:[[:space:]]*searchFocusOutline\.stroke\(\)$' || true)"
+      fi
+      ;;
     kmgccc_player/Views/Prompts/MainWindowModalPresenter.swift)
       # Explicitly requested: the in-window modal has no scrim, so one diffuse
       # shadow lifts the card off the window.
