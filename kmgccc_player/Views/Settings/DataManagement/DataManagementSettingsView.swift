@@ -50,8 +50,8 @@ struct LibrarySettingsView: View {
 /// Import enrichment, automatic motion artwork and the batch completion entry.
 struct LibraryEnrichmentSettingsSection: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(LibraryViewModel.self) private var libraryVM
-    @Environment(LibraryCacheServices.self) private var cacheServices
+    @EnvironmentObject private var appSession: AppSessionHost
+    @State private var showingCompletionSelection = false
 
     var body: some View {
         SettingsSection("歌曲信息与补全") {
@@ -78,16 +78,19 @@ struct LibraryEnrichmentSettingsSection: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Button {
-                        LibraryCompletionDialogPresenter.present(
-                            libraryVM: libraryVM,
-                            cacheServices: cacheServices
-                        )
+                        showingCompletionSelection = true
                     } label: {
                         Text("补全所有歌曲信息")
                     }
                     .buttonStyle(AppPanelButtonStyle())
+                    .popover(isPresented: $showingCompletionSelection) {
+                        LibraryCompletionSelectionView { options in
+                            guard let service = appSession.importEnrichmentService else { return }
+                            Task { await service.enqueueLibraryCompletion(options: options) }
+                        }
+                    }
 
-                    Text("在此处批量联网补全所有本地曲库中缺失的歌曲信息、封面和歌词。")
+                    Text("在后台批量补全当前资料库缺失的歌曲信息、封面和歌词。")
                         .settingsDescriptionStyle()
                 }
             }

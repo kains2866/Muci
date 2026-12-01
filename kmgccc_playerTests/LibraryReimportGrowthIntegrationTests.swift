@@ -9,6 +9,64 @@ import XCTest
 /// produce duplicate Track records or duplicate managed copies.
 @MainActor
 final class LibraryReimportGrowthIntegrationTests: XCTestCase {
+    func testLibraryCompletionQueuesOnlySelectedPartsAndSharesImportJobs() async throws {
+        let fixture = try makeFixture(initialFileCount: 1)
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .managed,
+            parentURL: fixture.libraryParent,
+            displayName: "Library Completion",
+            initialImportSelection: nil
+        )
+        let session = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let context = LibraryImportContext(
+            libraryID: session.context.id,
+            sessionGeneration: session.context.generation,
+            destination: .libraryOnly,
+            origin: .automation,
+            enrichmentPolicy: .migration
+        )
+        let result = await session.fileImportService.importSelectedURLs([fixture.sourceRoot], context: context)
+        XCTAssertEqual(result.importedTrackCount, 1)
+        let tracks = await session.repository.fetchTracks(in: nil)
+        let service = session.importEnrichmentService
+        service.bindBackgroundWork(lender: BackgroundWorkLender { _, _, _, _, _ in
+            try? await Task.sleep(for: .seconds(60))
+            return .unavailable
+        })
+
+        let lyricsOnly = LibraryCompletionOptions(fillMetadata: false, fillLyrics: true, fillMotionArtwork: false)
+        await service.enqueueLibraryCompletion(options: lyricsOnly)
+        XCTAssertEqual(service.progress.totalEnqueued, 1)
+        XCTAssertEqual(service.progress.pendingLyricsCount, 1)
+        XCTAssertEqual(service.progress.pendingCoverCount, 0)
+        XCTAssertEqual(service.progress.pendingTrackMetadataCount, 0)
+        XCTAssertEqual(service.progress.pendingMotionArtworkCount, 0)
+
+        await service.enqueueTracks(tracks)
+        await service.enqueueLibraryCompletion(options: lyricsOnly)
+        XCTAssertEqual(service.progress.totalEnqueued, 1)
+        XCTAssertEqual(service.progress.pendingLyricsCount, 1)
+        XCTAssertEqual(service.progress.pendingCoverCount, 1)
+        XCTAssertEqual(service.progress.pendingMotionArtworkCount, 0)
+        XCTAssertEqual(service.enrichmentRows.count, 1)
+
+        await service.cancelEnrichment(for: Set(tracks.map(\.id)), preservingLibraryCompletion: true)
+        XCTAssertEqual(service.progress.pendingLyricsCount, 1)
+        XCTAssertEqual(service.progress.pendingCoverCount, 0)
+
+        await service.cancelEnrichment(for: Set(tracks.map(\.id)))
+        let track = try XCTUnwrap(tracks.first)
+        track.ttmlLyricsFileName = "saved.ttml"
+        XCTAssertNil(track.ttmlLyricText)
+        await service.enqueueLibraryCompletion(options: lyricsOnly)
+        XCTAssertEqual(service.progress.pendingLyricsCount, 0)
+
+        await session.quiesce()
+        await session.close()
+    }
+
     func testMigrationImportMapsExpandedAndReusedInputsWithoutOnlineEnrichment() async throws {
         let fixture = try makeFixture(initialFileCount: 2)
         defer { try? FileManager.default.removeItem(at: fixture.root) }

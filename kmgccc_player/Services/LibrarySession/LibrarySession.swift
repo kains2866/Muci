@@ -1540,7 +1540,9 @@ final class LibrarySession: LibrarySessionLifecycle {
                 let cancelledEnrichmentIDs = retryEnrichment
                     ? affectedTrackIDs
                     : newTrackIDs
-                await self.fileImportService.cancelEnrichment(for: cancelledEnrichmentIDs)
+                await self.importEnrichmentService.cancelEnrichment(
+                    for: cancelledEnrichmentIDs, preservingLibraryCompletion: true
+                )
             } catch {
                 self.operationCoordinator.recordPartialFailure("Enrichment failed: \(error)")
             }
@@ -2351,7 +2353,11 @@ final class LibrarySession: LibrarySessionLifecycle {
         await waitForQuiescenceStage("文件导入") { await fileImportService.quiesce() }
         playerViewModel.stop()
         playerViewModel.stopLevelMeter()
-        await waitForQuiescenceStage("信息补全") { await importEnrichmentService.quiesce() }
+        await waitForQuiescenceStage("信息补全") {
+            async let stopMusicEnrichment: Void = cacheServices.musicEnrichmentService.close()
+            await importEnrichmentService.quiesce()
+            await stopMusicEnrichment
+        }
         await waitForQuiescenceStage("后台写入") { await libraryService.quiesceAndWaitForBackgroundWrites() }
         mutationCoordinator.stopAcceptingNewMutations()
         await mutationCoordinator.waitForDrain()
@@ -2372,7 +2378,9 @@ final class LibrarySession: LibrarySessionLifecycle {
         playerViewModel.stop()
         playerViewModel.stopLevelMeter()
         referencedSourceReconciler?.close()
+        async let stopMusicEnrichment: Void = cacheServices.musicEnrichmentService.close()
         await importEnrichmentService.close()
+        await stopMusicEnrichment
         await libraryService.quiesceAndWaitForBackgroundWrites()
         mutationCoordinator.stopAcceptingNewMutations()
         await mutationCoordinator.waitForDrain()

@@ -166,6 +166,14 @@ run_step "LRC regression" 180 \
     -o "$LRC_EXECUTABLE"
 run_step "LRC regression execution" 60 "$LRC_EXECUTABLE"
 
+LIBRARY_COMPLETION_EXECUTABLE="$WORK_DIR/library-completion-selection-regression"
+run_step "Library completion selection regression" 180 \
+  xcrun swiftc -swift-version 6 -parse-as-library \
+    "$ROOT/kmgccc_player/Services/Import/LibraryCompletionOptions.swift" \
+    "$ROOT/Tests/LibraryCompletionSelectionRegressionTests.swift" \
+    -o "$LIBRARY_COMPLETION_EXECUTABLE"
+run_step "Library completion selection regression execution" 60 "$LIBRARY_COMPLETION_EXECUTABLE"
+
 # Standalone regressions compile one or two sources directly so library and telemetry
 # rules stay honest without dragging the SwiftData/AppKit app target in.
 COST_BOUNDED_CACHE_EXECUTABLE="$WORK_DIR/cost-bounded-cache-regression"

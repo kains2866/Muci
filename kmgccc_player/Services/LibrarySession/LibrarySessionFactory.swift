@@ -226,6 +226,7 @@ final class LibrarySessionFactory: LibrarySessionBuilding {
             artistArtworkProviderCoordinator: cacheServices.artistArtworkProviderCoordinator,
             lyricsSearchCoordinator: cacheServices.lyricsSearchCoordinator,
             amllDBService: cacheServices.amllDBService,
+            musicEnrichmentService: cacheServices.musicEnrichmentService,
             paths: context.paths
         )
         let ignoredItemsStore = sourceScope.map { _ in

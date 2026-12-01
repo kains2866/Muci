@@ -39,29 +39,6 @@ nonisolated enum ImportCoverLookupOutcome: Sendable {
     case failed(String)
 }
 
-nonisolated private enum ImportEnrichmentPart: String, Sendable, Hashable, CaseIterable {
-    case lyrics
-    case cover
-    case trackMetadata
-    case artistMetadata
-    case albumMetadata
-    case artistArtwork
-    case albumArtwork
-
-    var label: String {
-        switch self {
-        case .lyrics: return "歌词"
-        case .cover: return "封面"
-        case .trackMetadata: return "歌曲信息"
-        case .artistMetadata: return "歌手信息"
-        case .albumMetadata: return "专辑信息"
-        case .artistArtwork: return "歌手封面"
-        case .albumArtwork: return "专辑封面"
-        }
-    }
-
-}
-
 nonisolated private enum ImportEnrichmentPartState: String, Sendable {
     case pending
     case running
@@ -100,6 +77,8 @@ nonisolated private struct ImportEnrichmentItemState: Sendable {
     var artist: String
     var album: String
     var includesMetadataFailures = false
+    var persistsImportParts = false
+    var libraryCompletionParts: Set<ImportEnrichmentPart> = []
     private var partStates: [ImportEnrichmentPart: ImportEnrichmentPartState] = [:]
     private var partAttempts: [ImportEnrichmentPart: Int] = [:]
 
@@ -120,11 +99,15 @@ nonisolated private struct ImportEnrichmentItemState: Sendable {
     }
 
     func state(for part: ImportEnrichmentPart) -> ImportEnrichmentPartState {
-        partStates[part] ?? .pending
+        partStates[part] ?? .skipped
     }
 
     mutating func setState(_ state: ImportEnrichmentPartState, for part: ImportEnrichmentPart) {
         partStates[part] = state
+    }
+
+    func hasRecordedState(for part: ImportEnrichmentPart) -> Bool {
+        partStates[part] != nil
     }
 
     func attempts(for part: ImportEnrichmentPart) -> Int {
@@ -136,19 +119,31 @@ nonisolated private struct ImportEnrichmentItemState: Sendable {
     }
 
     var hasOutstandingWork: Bool {
-        ImportEnrichmentPart.allCases.contains { partStates[$0]?.isOutstanding ?? false }
+        partStates.values.contains(where: \.isOutstanding)
     }
 
     var isTerminal: Bool {
-        ImportEnrichmentPart.allCases.allSatisfy { partStates[$0]?.isTerminal ?? false }
+        partStates.values.allSatisfy(\.isTerminal)
     }
 
     /// Only the two primary parts — lyrics and cover — decide whether a
     /// track counts as failed. Metadata/artist/album lookups are
     /// best-effort bonuses and never flip the row to failed.
     var hasTerminalFailure: Bool {
-        let parts: [ImportEnrichmentPart] = includesMetadataFailures ? ImportEnrichmentPart.allCases : [.lyrics, .cover]
-        return parts.contains { partStates[$0]?.countsAsFailure ?? false }
+        !failedParts.isEmpty
+    }
+
+    var failedParts: [ImportEnrichmentPart] {
+        let parts: [ImportEnrichmentPart] = includesMetadataFailures
+            ? ImportEnrichmentPart.allCases : [.lyrics, .cover, .motionArtwork]
+        return parts.filter { state(for: $0).countsAsFailure }
+    }
+
+    var ledgerParts: [String: String] {
+        guard persistsImportParts else { return [:] }
+        return Dictionary(uniqueKeysWithValues: ImportEnrichmentPart.importParts.map { part in
+            (part.rawValue, state(for: part).rawValue)
+        })
     }
 
     var flushPendingPartCount: Int {
@@ -185,6 +180,7 @@ nonisolated struct ImportEnrichmentProgressSnapshot: Sendable, Equatable {
     let pendingAlbumMetadataCount: Int
     let pendingArtistArtworkCount: Int
     let pendingAlbumArtworkCount: Int
+    let pendingMotionArtworkCount: Int
     let runningCount: Int
     let flushPendingCount: Int
 
@@ -192,7 +188,7 @@ nonisolated struct ImportEnrichmentProgressSnapshot: Sendable, Equatable {
         pendingLyricsCount > 0 || pendingCoverCount > 0
             || pendingTrackMetadataCount > 0 || pendingArtistMetadataCount > 0
             || pendingAlbumMetadataCount > 0 || pendingArtistArtworkCount > 0
-            || pendingAlbumArtworkCount > 0
+            || pendingAlbumArtworkCount > 0 || pendingMotionArtworkCount > 0
             || runningCount > 0 || flushPendingCount > 0
     }
 
@@ -305,6 +301,7 @@ final class ImportEnrichmentService {
     private let artistArtworkProviderCoordinator: ArtistArtworkProviderCoordinator
     private let lyricsSearchCoordinator: LyricsSearchCoordinator
     private let amllDBService: AMLLDBService
+    private let musicEnrichmentService: MusicEnrichmentService?
     private let maxConcurrent: Int
     private let maxAttemptsPerPart = 2
     /// A lookup that cannot get a background network slot within this window
@@ -320,7 +317,13 @@ final class ImportEnrichmentService {
     private var queuedRequests: Set<ImportEnrichmentPartRequest> = []
     private var runningRequests: Set<ImportEnrichmentPartRequest> = []
     private var activeTasks: [ImportEnrichmentPartRequest: Task<Void, Never>] = [:]
+    private var progressRefreshTask: Task<Void, Never>?
     private var trackByID: [UUID: Track] = [:]
+    private struct AlbumMotionRequest {
+        let albumKey: String
+        let queries: [MusicEnrichmentQuery]
+    }
+    private var albumMotionRequests: [UUID: AlbumMotionRequest] = [:]
     private var itemStates: [UUID: ImportEnrichmentItemState] = [:]
     private var completedPartWarnings: [UUID: [String]] = [:]
     private var pendingFlushPatches: [UUID: PendingTrackEnrichmentPatch] = [:]
@@ -345,6 +348,7 @@ final class ImportEnrichmentService {
         pendingAlbumMetadataCount: 0,
         pendingArtistArtworkCount: 0,
         pendingAlbumArtworkCount: 0,
+        pendingMotionArtworkCount: 0,
         runningCount: 0,
         flushPendingCount: 0
     )
@@ -369,6 +373,7 @@ final class ImportEnrichmentService {
         artistArtworkProviderCoordinator: ArtistArtworkProviderCoordinator,
         lyricsSearchCoordinator: LyricsSearchCoordinator,
         amllDBService: AMLLDBService,
+        musicEnrichmentService: MusicEnrichmentService? = nil,
         paths: LibraryPaths? = nil
     ) {
         self.paths = paths
@@ -378,6 +383,7 @@ final class ImportEnrichmentService {
         self.artistArtworkProviderCoordinator = artistArtworkProviderCoordinator
         self.lyricsSearchCoordinator = lyricsSearchCoordinator
         self.amllDBService = amllDBService
+        self.musicEnrichmentService = musicEnrichmentService
         self.maxConcurrent = max(1, maxConcurrent)
         if let paths {
             let file = Self.ledgerURL(paths)
@@ -441,8 +447,12 @@ final class ImportEnrichmentService {
             if let track = trackByID[id], Self.retainsImportTaskState(track) { query = queryToken(for: track) }
             else if let existing = savedItems[id] { query = existing.query }
             else { continue }
-            savedItems[id] = SavedImportEnrichmentItem(query: query,
-                parts: Dictionary(uniqueKeysWithValues: ImportEnrichmentPart.allCases.map { ($0.rawValue, state.state(for: $0).rawValue) }))
+            let parts = state.ledgerParts
+            guard !parts.isEmpty else { continue }
+            let previous = savedItems[id].flatMap { $0.query == query ? $0.parts : nil } ?? [:]
+            savedItems[id] = SavedImportEnrichmentItem(
+                query: query, parts: previous.merging(parts) { _, current in current }
+            )
         }
         ledgerDebounceTask?.cancel()
         ledgerDebounceTask = Task { [weak self] in
@@ -478,22 +488,44 @@ final class ImportEnrichmentService {
         backgroundLender = lender
     }
 
-    func cancelEnrichment(for trackIDs: Set<UUID>) async {
+    func cancelEnrichment(for trackIDs: Set<UUID>, preservingLibraryCompletion: Bool = false) async {
         guard !trackIDs.isEmpty else { return }
 
+        let retained = preservingLibraryCompletion ? Dictionary(uniqueKeysWithValues: trackIDs.compactMap { id in
+            itemStates[id].map { (id, $0.libraryCompletionParts) }
+        }) : [:]
+        let shouldCancel: (ImportEnrichmentPartRequest) -> Bool = { request in
+            trackIDs.contains(request.trackID) && !(retained[request.trackID]?.contains(request.part) ?? false)
+        }
         var cancelledTasks: [Task<Void, Never>] = []
-        queue.removeAll { trackIDs.contains($0.trackID) }
-        queuedRequests = queuedRequests.filter { !trackIDs.contains($0.trackID) }
-        runningRequests = runningRequests.filter { !trackIDs.contains($0.trackID) }
-        for (request, task) in activeTasks where trackIDs.contains(request.trackID) {
+        queue.removeAll(where: shouldCancel)
+        queuedRequests = queuedRequests.filter { !shouldCancel($0) }
+        runningRequests = runningRequests.filter { !shouldCancel($0) }
+        for (request, task) in activeTasks where shouldCancel(request) {
             task.cancel()
             cancelledTasks.append(task)
             activeTasks[request] = nil
+            queryTokens[request] = nil
         }
 
         for trackID in trackIDs {
             savedItems[trackID] = nil
+            if let parts = retained[trackID], !parts.isEmpty, var state = itemStates[trackID] {
+                state.persistsImportParts = false
+                for part in ImportEnrichmentPart.allCases where !parts.contains(part) {
+                    state.setState(.skipped, for: part)
+                }
+                itemStates[trackID] = state
+                if var patch = pendingFlushPatches[trackID] {
+                    patch.lyricShouldFlush = patch.lyricShouldFlush && parts.contains(.lyrics)
+                    patch.coverShouldFlush = patch.coverShouldFlush && parts.contains(.cover)
+                    patch.trackMetadataShouldFlush = patch.trackMetadataShouldFlush && parts.contains(.trackMetadata)
+                    pendingFlushPatches[trackID] = patch
+                }
+                continue
+            }
             trackByID[trackID] = nil
+            albumMotionRequests[trackID] = nil
             itemStates[trackID] = nil
             pendingFlushPatches[trackID] = nil
         }
@@ -512,6 +544,8 @@ final class ImportEnrichmentService {
         for task in cancelledTasks {
             await task.value
         }
+        drainQueueIfPossible()
+        releaseCompletedSessionIfIdle()
         Log.info(
             "[ImportEnrichment] cancelled deleted tracks count=\(trackIDs.count)",
             category: .import
@@ -521,207 +555,208 @@ final class ImportEnrichmentService {
     /// Waits only for this import's queued work, including sidecar flushes.
     /// Existing UI imports and unrelated enrichment are not part of the wait.
     func waitForEnrichment(for trackIDs: Set<UUID>) async throws -> [String] {
-        while trackIDs.contains(where: { itemStates[$0]?.hasOutstandingWork == true }) {
+        while trackIDs.contains(where: { trackID in
+            guard let state = itemStates[trackID], state.persistsImportParts else { return false }
+            return ImportEnrichmentPart.importParts.contains { state.state(for: $0).isOutstanding }
+        }) {
             try Task.checkCancellation()
             try await Task.sleep(for: .milliseconds(200))
         }
         try Task.checkCancellation()
         return trackIDs.sorted { $0.uuidString < $1.uuidString }.flatMap { id in
             guard let state = itemStates[id] else { return completedPartWarnings[id] ?? [] }
-            return Self.enrichmentWarnings(for: state)
+            return state.persistsImportParts ? Self.enrichmentWarnings(for: state) : []
         }
     }
 
     private static func enrichmentWarnings(for state: ImportEnrichmentItemState) -> [String] {
-        ImportEnrichmentPart.allCases.compactMap { part in
+        ImportEnrichmentPart.allCases.filter(ImportEnrichmentPart.importParts.contains).compactMap { part in
             guard state.state(for: part).countsAsFailure else { return nil }
             return "\(state.trackID.uuidString): \(part.rawValue) unavailable"
         }
     }
 
-    func enqueueTracks(_ tracks: [Track], resumeOnly: Bool = false) async {
-        guard !isClosed else { return }
-        dismissCompletionSummary()
-        if hasOutstandingWork == false {
-            resetProgressIfIdle()
-        }
+    func enqueueLibraryCompletion(options: LibraryCompletionOptions) async {
+        guard options.hasSelection, !isClosed else { return }
+        let tracks = await repository.fetchTracks(in: nil)
+        await enqueueTracks(tracks, resumeOnly: false, options: options)
+    }
 
+    func enqueueTracks(_ tracks: [Track], resumeOnly: Bool = false) async {
+        await enqueueTracks(tracks, resumeOnly: resumeOnly, options: nil)
+    }
+
+    private func enqueueTracks(
+        _ tracks: [Track], resumeOnly: Bool, options: LibraryCompletionOptions?
+    ) async {
+        guard !isClosed else { return }
         Log.info("[ImportEnrichment] queue wake requested for \(tracks.count) tracks", category: .import)
 
         let artistEntriesByCanonical = ImportEnrichmentService.artistEntriesByCanonical(
             await repository.fetchArtistEntries()
         )
+        guard !isClosed, !Task.isCancelled else { return }
         let albumEntriesByCanonical = ImportEnrichmentService.albumEntriesByCanonical(
             await repository.fetchAlbumEntries()
         )
+        guard !isClosed, !Task.isCancelled else { return }
+        dismissCompletionSummary()
+        if queue.isEmpty, runningRequests.isEmpty, pendingFlushPatches.isEmpty, !isFlushing {
+            resetProgressIfIdle()
+        }
 
+        let requestedParts = options?.requestedParts ?? ImportEnrichmentPart.importParts
+        let motionRequests = requestedParts.contains(.motionArtwork) ? makeMotionRequests(for: tracks) : [:]
         for track in tracks {
-            completedPartWarnings[track.id] = nil
-            guard var itemState = makeInitialItemState(
+            if options == nil { completedPartWarnings[track.id] = nil }
+            let motionRequest = motionRequests[track.id]
+            guard var candidate = makeInitialItemState(
                 for: track,
                 artistEntriesByCanonical: artistEntriesByCanonical,
-                albumEntriesByCanonical: albumEntriesByCanonical
+                albumEntriesByCanonical: albumEntriesByCanonical,
+                requestedParts: requestedParts,
+                needsMotion: motionRequest != nil
             ) else {
-                if Self.retainsImportTaskState(track) {
-                    savedItems[track.id] = SavedImportEnrichmentItem(query: queryToken(for: track),
-                        parts: Dictionary(uniqueKeysWithValues: ImportEnrichmentPart.allCases.map { ($0.rawValue, ImportEnrichmentPartState.skipped.rawValue) }))
+                if options == nil, itemStates[track.id] == nil, Self.retainsImportTaskState(track) {
+                    savedItems[track.id] = SavedImportEnrichmentItem(
+                        query: queryToken(for: track),
+                        parts: Dictionary(uniqueKeysWithValues: ImportEnrichmentPart.importParts.map {
+                            ($0.rawValue, ImportEnrichmentPartState.skipped.rawValue)
+                        })
+                    )
                 }
                 continue
             }
-            if let saved = savedItems[track.id], saved.query == queryToken(for: track) {
-                for part in ImportEnrichmentPart.allCases {
+            if options == nil, let saved = savedItems[track.id], saved.query == queryToken(for: track) {
+                for part in ImportEnrichmentPart.importParts {
                     guard let raw = saved.parts[part.rawValue], let previous = ImportEnrichmentPartState(rawValue: raw) else { continue }
                     if previous == .completed || previous == .skipped || (resumeOnly && previous.countsAsFailure) {
-                        itemState.setState(previous, for: part)
+                        candidate.setState(previous, for: part)
                     }
                 }
             }
-            if itemStates[track.id] == nil {
-                itemStates[track.id] = itemState
-            } else {
-                itemStates[track.id]?.title = track.title
-                itemStates[track.id]?.artist = track.artist
-                itemStates[track.id]?.album = track.album
+            var state = itemStates[track.id] ?? candidate
+            state.title = track.title
+            state.artist = track.artist
+            state.album = track.album
+            state.includesMetadataFailures = state.includesMetadataFailures || options != nil
+            state.persistsImportParts = state.persistsImportParts || options == nil
+            for part in requestedParts {
+                if !state.hasRecordedState(for: part), candidate.state(for: part) != .pending {
+                    state.setState(candidate.state(for: part), for: part)
+                }
+                if options != nil, candidate.state(for: part) == .pending {
+                    state.libraryCompletionParts.insert(part)
+                }
             }
-
+            itemStates[track.id] = state
             trackByID[track.id] = track
 
-            if track.allowsAutomaticLyrics && track.ttmlLyricText == nil {
-                enqueuePart(.lyrics, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .lyrics) != .completed {
-                state.setState(.skipped, for: .lyrics)
-                itemStates[track.id] = state
-                Log.info(
-                    "[ImportEnrichment] lyrics skipped \(state.title) - \(state.artist) | already present",
-                    category: .lyrics
+            for part in ImportEnrichmentPart.allCases where candidate.state(for: part) == .pending {
+                let request = ImportEnrichmentPartRequest(trackID: track.id, part: part)
+                guard !queuedRequests.contains(request), !runningRequests.contains(request),
+                      var current = itemStates[track.id] else { continue }
+                let currentState = current.state(for: part)
+                guard currentState != .flushPending, currentState != .completed else { continue }
+                if part == .motionArtwork, let motionRequest {
+                    albumMotionRequests[track.id] = motionRequest
+                }
+                let shouldEnqueue = reservePart(
+                    part, track: track, artistEntriesByCanonical: artistEntriesByCanonical
                 )
+                current.setState(shouldEnqueue ? .pending : .skipped, for: part)
+                itemStates[track.id] = current
+                if shouldEnqueue { enqueuePart(part, for: track.id) }
             }
-
-            if !track.hasArtwork || track.artworkNeedsUpgrade {
-                enqueuePart(.cover, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .cover) != .completed {
-                state.setState(.skipped, for: .cover)
-                itemStates[track.id] = state
-                Log.info(
-                    "[ImportEnrichment] cover skipped \(state.title) - \(state.artist) | already present",
-                    category: .import
-                )
-            }
-
-            // Track metadata
-            if trackMetadataIsMissing(track) {
-                enqueuePart(.trackMetadata, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .trackMetadata) != .completed {
-                state.setState(.skipped, for: .trackMetadata)
-                itemStates[track.id] = state
-                Log.info(
-                    "[ImportEnrichment] trackMetadata skipped \(state.title) - \(state.artist) | already present",
-                    category: .import
-                )
-            }
-
-            // Artist metadata (dedup across batch, per credited artist)
-            let metadataTargetKeys = Self.artistMetadataTargets(
-                for: track,
-                entriesByCanonical: artistEntriesByCanonical
-            ).map(\.canonicalName)
-            if itemState.state(for: .artistMetadata) == .pending,
-               metadataTargetKeys.contains(where: { !enqueuedArtistMetadata.contains($0) }) {
-                enqueuedArtistMetadata.formUnion(metadataTargetKeys)
-                enqueuePart(.artistMetadata, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .artistMetadata) == .pending {
-                state.setState(.skipped, for: .artistMetadata)
-                itemStates[track.id] = state
-            }
-
-            // Album metadata (dedup across batch)
-            let artistCanonical = LibraryNormalization.normalizeArtist(track.artist)
-            let albumCanonical = LibraryNormalization.normalizedAlbumKey(album: track.album)
-            let albumDedupKey = "\(artistCanonical)•\(albumCanonical)"
-            if itemState.state(for: .albumMetadata) == .pending,
-               (track.audioProgramAlbum != nil || !enqueuedAlbumMetadata.contains(albumDedupKey)) {
-                enqueuedAlbumMetadata.insert(albumDedupKey)
-                enqueuePart(.albumMetadata, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .albumMetadata) == .pending {
-                state.setState(.skipped, for: .albumMetadata)
-                itemStates[track.id] = state
-            }
-
-            // Artist artwork (dedup across batch, per credited artist)
-            let artworkTargetKeys = Self.artistArtworkTargets(
-                for: track,
-                entriesByCanonical: artistEntriesByCanonical
-            ).map(\.canonicalName)
-            if itemState.state(for: .artistArtwork) == .pending,
-               artworkTargetKeys.contains(where: { !enqueuedArtistArtwork.contains($0) }) {
-                enqueuedArtistArtwork.formUnion(artworkTargetKeys)
-                enqueuePart(.artistArtwork, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .artistArtwork) == .pending {
-                state.setState(.skipped, for: .artistArtwork)
-                itemStates[track.id] = state
-            }
-
-            // Album artwork (dedup across batch)
-            if itemState.state(for: .albumArtwork) == .pending,
-               (track.audioProgramAlbum != nil || !enqueuedAlbumArtwork.contains(albumDedupKey)) {
-                enqueuedAlbumArtwork.insert(albumDedupKey)
-                enqueuePart(.albumArtwork, for: track.id)
-            } else if var state = itemStates[track.id], state.state(for: .albumArtwork) == .pending {
-                state.setState(.skipped, for: .albumArtwork)
-                itemStates[track.id] = state
-            }
-
-            guard let state = itemStates[track.id] else {
-                continue
-            }
-            let states = ImportEnrichmentPart.allCases.map { "\($0.rawValue)=\(state.state(for: $0).rawValue)" }.joined(separator: " ")
-            Log.info(
-                "[ImportEnrichment] track queued \(track.title) - \(track.artist) | \(states)",
-                category: .import
-            )
         }
 
         refreshProgress()
         drainQueueIfPossible()
-        diagnoseStalledQueue(context: "enqueue")
+        releaseCompletedSessionIfIdle()
+        if options != nil, !hasOutstandingWork, completionSummary == nil {
+            let summary = ImportEnrichmentCompletionSummary(totalCount: 0, failedCount: 0, failedTrackIDs: [])
+            completionSummary = summary
+            scheduleCompletionSummaryDismiss(for: summary)
+        }
+    }
+
+    private func makeMotionRequests(for tracks: [Track]) -> [UUID: AlbumMotionRequest] {
+        guard musicEnrichmentService != nil else { return [:] }
+        let queuedAlbumKeys = Set(albumMotionRequests.values.map(\.albumKey))
+        let albums = Dictionary(grouping: tracks) {
+            MusicEnrichmentWorkSource.albumKey($0) ?? "track:\($0.id.uuidString)"
+        }
+        return Dictionary(uniqueKeysWithValues: albums.compactMap { key, tracks in
+            guard !queuedAlbumKeys.contains(key),
+                  let first = tracks.first else { return nil }
+            return (first.id, AlbumMotionRequest(
+                albumKey: key, queries: tracks.prefix(3).map(MusicEnrichmentWorkSource.query)
+            ))
+        })
+    }
+
+    private func reservePart(
+        _ part: ImportEnrichmentPart, track: Track, artistEntriesByCanonical: [String: ArtistEntry]
+    ) -> Bool {
+        switch part {
+        case .artistMetadata:
+            let keys = Self.artistMetadataTargets(for: track, entriesByCanonical: artistEntriesByCanonical)
+                .map(\.canonicalName)
+            guard keys.contains(where: { !enqueuedArtistMetadata.contains($0) }) else { return false }
+            enqueuedArtistMetadata.formUnion(keys)
+        case .artistArtwork:
+            let keys = Self.artistArtworkTargets(for: track, entriesByCanonical: artistEntriesByCanonical)
+                .map(\.canonicalName)
+            guard keys.contains(where: { !enqueuedArtistArtwork.contains($0) }) else { return false }
+            enqueuedArtistArtwork.formUnion(keys)
+        case .albumMetadata, .albumArtwork:
+            let artist = LibraryNormalization.normalizeArtist(track.artist)
+            let album = LibraryNormalization.normalizedAlbumKey(album: track.album)
+            let key = "\(artist)•\(album)"
+            let inserted = part == .albumMetadata
+                ? enqueuedAlbumMetadata.insert(key).inserted : enqueuedAlbumArtwork.insert(key).inserted
+            return inserted || track.audioProgramAlbum != nil
+        default:
+            break
+        }
+        return true
     }
 
     private func makeInitialItemState(
         for track: Track,
         artistEntriesByCanonical: [String: ArtistEntry],
-        albumEntriesByCanonical: [String: AlbumEntry]
+        albumEntriesByCanonical: [String: AlbumEntry],
+        requestedParts: Set<ImportEnrichmentPart>,
+        needsMotion: Bool
     ) -> ImportEnrichmentItemState? {
-        let needsLyrics = track.allowsAutomaticLyrics && track.ttmlLyricText == nil
-        let needsCover = !track.hasArtwork || track.artworkNeedsUpgrade
-        let needsTrackMetadata = trackMetadataIsMissing(track)
-        let needsArtistMetadata = !Self.artistMetadataTargets(
+        let needsLyrics = requestedParts.contains(.lyrics) && Self.needsLyrics(track)
+        let needsCover = requestedParts.contains(.cover) && (!track.hasArtwork || track.artworkNeedsUpgrade)
+        let needsTrackMetadata = requestedParts.contains(.trackMetadata) && trackMetadataIsMissing(track)
+        let needsArtistMetadata = requestedParts.contains(.artistMetadata) && !Self.artistMetadataTargets(
             for: track,
             entriesByCanonical: artistEntriesByCanonical
         ).isEmpty
-        let needsAlbumMetadata = Self.albumMetadataNeedsEnrichment(
+        let needsAlbumMetadata = requestedParts.contains(.albumMetadata) && Self.albumMetadataNeedsEnrichment(
             album: track.album,
             entriesByCanonical: albumEntriesByCanonical, canonicalKey: track.audioProgramAlbum?.key
         )
-        let needsArtistArtwork = !Self.artistArtworkTargets(
+        let needsArtistArtwork = requestedParts.contains(.artistArtwork) && !Self.artistArtworkTargets(
             for: track,
             entriesByCanonical: artistEntriesByCanonical
         ).isEmpty
-        let needsAlbumArtwork = Self.albumArtworkNeedsEnrichment(
+        let needsAlbumArtwork = requestedParts.contains(.albumArtwork) && Self.albumArtworkNeedsEnrichment(
             album: track.album,
             entriesByCanonical: albumEntriesByCanonical, canonicalKey: track.audioProgramAlbum?.key
         )
-        let needsAny = needsLyrics || needsCover || needsTrackMetadata
-            || needsArtistMetadata || needsAlbumMetadata || needsArtistArtwork || needsAlbumArtwork
-        guard needsAny else { return nil }
-
-        var partStates: [ImportEnrichmentPart: ImportEnrichmentPartState] = [:]
-        partStates[.lyrics] = needsLyrics ? .pending : .skipped
-        partStates[.cover] = needsCover ? .pending : .skipped
-        partStates[.trackMetadata] = needsTrackMetadata ? .pending : .skipped
-        partStates[.artistMetadata] = needsArtistMetadata ? .pending : .skipped
-        partStates[.albumMetadata] = needsAlbumMetadata ? .pending : .skipped
-        partStates[.artistArtwork] = needsArtistArtwork ? .pending : .skipped
-        partStates[.albumArtwork] = needsAlbumArtwork ? .pending : .skipped
+        let eligibility: [ImportEnrichmentPart: Bool] = [
+            .lyrics: needsLyrics, .cover: needsCover, .trackMetadata: needsTrackMetadata,
+            .artistMetadata: needsArtistMetadata, .albumMetadata: needsAlbumMetadata,
+            .artistArtwork: needsArtistArtwork, .albumArtwork: needsAlbumArtwork,
+            .motionArtwork: needsMotion
+        ]
+        guard eligibility.values.contains(true) else { return nil }
+        let partStates = eligibility.filter { requestedParts.contains($0.key) }
+            .mapValues { $0 ? ImportEnrichmentPartState.pending : .skipped }
 
         var initial = ImportEnrichmentItemState(
             trackID: track.id,
@@ -741,6 +776,12 @@ final class ImportEnrichmentService {
             || (!track.isMetadataFieldManual("language") && track.language.isEmpty)
             || (!track.isMetadataFieldManual("labelOrCompany") && track.labelOrCompany.isEmpty)
             || (!track.isMetadataFieldManual("releaseDate") && track.releaseDate == nil)
+    }
+
+    private static func needsLyrics(_ track: Track) -> Bool {
+        guard track.allowsAutomaticLyrics else { return false }
+        return [track.ttmlLyricText, track.lyricsText, track.ttmlLyricsFileName, track.lyricsFileName]
+            .allSatisfy { $0?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true }
     }
 
     static func artistEntriesByCanonical(_ entries: [ArtistEntry]) -> [String: ArtistEntry] {
@@ -1064,6 +1105,16 @@ final class ImportEnrichmentService {
         )
     }
 
+    private func scheduleProgressRefresh() {
+        guard progressRefreshTask == nil, !isClosed else { return }
+        progressRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self else { return }
+            progressRefreshTask = nil
+            refreshProgress()
+        }
+    }
+
     private func refreshProgress() {
         captureSavedStates()
         let values = Array(itemStates.values)
@@ -1090,6 +1141,7 @@ final class ImportEnrichmentService {
         let pendingAlbumArtworkCount = values.filter {
             $0.state(for: .albumArtwork) == .pending || $0.state(for: .albumArtwork) == .running
         }.count
+        let pendingMotionArtworkCount = values.filter { $0.state(for: .motionArtwork).isOutstanding }.count
         let flushPendingCount = values.reduce(0) { $0 + $1.flushPendingPartCount }
 
         progress = ImportEnrichmentProgressSnapshot(
@@ -1103,6 +1155,7 @@ final class ImportEnrichmentService {
             pendingAlbumMetadataCount: pendingAlbumMetadataCount,
             pendingArtistArtworkCount: pendingArtistArtworkCount,
             pendingAlbumArtworkCount: pendingAlbumArtworkCount,
+            pendingMotionArtworkCount: pendingMotionArtworkCount,
             runningCount: runningRequests.count,
             flushPendingCount: flushPendingCount
         )
@@ -1121,9 +1174,7 @@ final class ImportEnrichmentService {
             } else {
                 status = .completed
             }
-            let failedPartLabels = parts
-                .filter { [.lyrics, .cover].contains($0) && state.state(for: $0).countsAsFailure }
-                .map(\.label)
+            let failedPartLabels = state.failedParts.map(\.label)
             let activePartLabels = parts
                 .filter { state.state(for: $0) == .running }
                 .map(\.label)
@@ -1169,6 +1220,7 @@ final class ImportEnrichmentService {
             pendingAlbumMetadataCount: 0,
             pendingArtistArtworkCount: 0,
             pendingAlbumArtworkCount: 0,
+            pendingMotionArtworkCount: 0,
             runningCount: 0,
             flushPendingCount: 0
         )
@@ -1189,14 +1241,14 @@ final class ImportEnrichmentService {
                 continue
             }
 
-            if request.part == .lyrics, !track.allowsAutomaticLyrics || track.ttmlLyricText != nil {
+            if request.part == .lyrics, !Self.needsLyrics(track) {
                 state.setState(.skipped, for: .lyrics)
                 itemStates[request.trackID] = state
                 Log.info(
                     "[ImportEnrichment] lyrics skipped \(state.title) - \(state.artist) | already present",
                     category: .lyrics
                 )
-                refreshProgress()
+                scheduleProgressRefresh()
                 continue
             }
 
@@ -1207,7 +1259,7 @@ final class ImportEnrichmentService {
                     "[ImportEnrichment] cover skipped \(state.title) - \(state.artist) | already present",
                     category: .import
                 )
-                refreshProgress()
+                scheduleProgressRefresh()
                 continue
             }
 
@@ -1218,14 +1270,14 @@ final class ImportEnrichmentService {
                     "[ImportEnrichment] trackMetadata skipped \(state.title) - \(state.artist) | already present",
                     category: .import
                 )
-                refreshProgress()
+                scheduleProgressRefresh()
                 continue
             }
 
             state.incrementAttempts(for: request.part)
             itemStates[request.trackID] = state
             runningRequests.insert(request)
-            refreshProgress()
+            scheduleProgressRefresh()
             start(request: request, track: track, state: state)
         }
         diagnoseStalledQueue(context: "drain")
@@ -1239,7 +1291,7 @@ final class ImportEnrichmentService {
         guard state.state(for: request.part) == .pending else { return }
         state.setState(.running, for: request.part)
         itemStates[request.trackID] = state
-        refreshProgress()
+        scheduleProgressRefresh()
     }
 
     private func start(
@@ -1359,6 +1411,8 @@ final class ImportEnrichmentService {
                     albumPool: self.albumLookups, albumScope: albumScope
                 )
                 await self.completeAlbumArtwork(request: request, outcome: outcome)
+            case .motionArtwork:
+                await self.completeMotionArtwork(request)
             }
 
             let elapsed = taskStart.duration(to: ContinuousClock.now)
@@ -1370,6 +1424,26 @@ final class ImportEnrichmentService {
             )
         }
         activeTasks[request] = task
+    }
+
+    private func completeMotionArtwork(_ request: ImportEnrichmentPartRequest) async {
+        guard let work = albumMotionRequests[request.trackID], let musicEnrichmentService else {
+            return
+        }
+        let result: ImportEnrichmentPartState
+        do {
+            let available = try await musicEnrichmentService.completeAlbumMotion(queries: work.queries)
+            result = available ? .completed : .skipped
+        } catch is CancellationError {
+            result = .skipped
+        } catch {
+            Log.warning("[ImportEnrichment] motion artwork: \(error.localizedDescription)", category: .import)
+            result = .failed
+        }
+        guard !isClosed, runningRequests.contains(request), var state = itemStates[request.trackID] else { return }
+        state.setState(result, for: .motionArtwork)
+        itemStates[request.trackID] = state
+        finish(request)
     }
 
     private func completeLyrics(
@@ -1389,7 +1463,7 @@ final class ImportEnrichmentService {
         var shouldRequeue = false
         switch outcome {
         case .completed(let ttml):
-            if track.allowsAutomaticLyrics && track.ttmlLyricText == nil {
+            if Self.needsLyrics(track) {
                 bufferFlushPatch(
                     trackID: request.trackID,
                     title: state.title,
@@ -1571,7 +1645,14 @@ final class ImportEnrichmentService {
                         state.album = freshTrack.album
                         let albumDedupKey = "\(LibraryNormalization.normalizeArtist(state.artist))•\(LibraryNormalization.normalizedAlbumKey(album: freshTrack.album))"
                         let albumEntries = Self.albumEntriesByCanonical(await repository.fetchAlbumEntries())
+                        guard acceptsResult(for: request), let latest = itemStates[request.trackID] else { return }
+                        var updated = latest
+                        updated.album = freshTrack.album
+                        updated.setState(.flushPending, for: .trackMetadata)
+                        state = updated
                         shouldEnqueueDiscoveredAlbumMetadata =
+                            state.hasRecordedState(for: .albumMetadata)
+                            &&
                             state.state(for: .albumMetadata) == .skipped
                             && !enqueuedAlbumMetadata.contains(albumDedupKey)
                             && Self.albumMetadataNeedsEnrichment(
@@ -1579,6 +1660,8 @@ final class ImportEnrichmentService {
                                 entriesByCanonical: albumEntries
                             )
                         shouldEnqueueDiscoveredAlbumArtwork =
+                            state.hasRecordedState(for: .albumArtwork)
+                            &&
                             state.state(for: .albumArtwork) == .skipped
                             && !enqueuedAlbumArtwork.contains(albumDedupKey)
                             && Self.albumArtworkNeedsEnrichment(
@@ -1705,8 +1788,7 @@ final class ImportEnrichmentService {
             state.setState(.noResults, for: .artistMetadata)
         }
 
-        itemStates[request.trackID] = state
-        finish(request, requeue: shouldRequeue)
+        finishEntryPart(request, state: state.state(for: .artistMetadata), requeue: shouldRequeue)
     }
 
     private func completeAlbumMetadata(
@@ -1763,8 +1845,7 @@ final class ImportEnrichmentService {
             }
         }
 
-        itemStates[request.trackID] = state
-        finish(request, requeue: shouldRequeue)
+        finishEntryPart(request, state: state.state(for: .albumMetadata), requeue: shouldRequeue)
     }
 
     private func completeArtistArtwork(
@@ -1831,8 +1912,7 @@ final class ImportEnrichmentService {
             state.setState(.noResults, for: .artistArtwork)
         }
 
-        itemStates[request.trackID] = state
-        finish(request, requeue: shouldRequeue)
+        finishEntryPart(request, state: state.state(for: .artistArtwork), requeue: shouldRequeue)
     }
 
     private func completeAlbumArtwork(
@@ -1889,8 +1969,17 @@ final class ImportEnrichmentService {
             }
         }
 
-        itemStates[request.trackID] = state
-        finish(request, requeue: shouldRequeue)
+        finishEntryPart(request, state: state.state(for: .albumArtwork), requeue: shouldRequeue)
+    }
+
+    private func finishEntryPart(
+        _ request: ImportEnrichmentPartRequest, state result: ImportEnrichmentPartState, requeue: Bool
+    ) {
+        guard !isClosed, !Task.isCancelled, runningRequests.contains(request),
+              var current = itemStates[request.trackID] else { return }
+        current.setState(result, for: request.part)
+        itemStates[request.trackID] = current
+        finish(request, requeue: requeue)
     }
 
     private func shouldRetry(part: ImportEnrichmentPart, state: ImportEnrichmentItemState) -> Bool {
@@ -1939,6 +2028,8 @@ final class ImportEnrichmentService {
     func quiesce() async {
         captureSavedStates()
         isClosed = true
+        progressRefreshTask?.cancel()
+        progressRefreshTask = nil
         resumeTask?.cancel()
         let pendingResumeTask = resumeTask
         resumeTask = nil
@@ -1960,6 +2051,7 @@ final class ImportEnrichmentService {
         queue.removeAll()
         queuedRequests.removeAll()
         runningRequests.removeAll()
+        albumMotionRequests.removeAll()
         pendingFlushPatches.removeAll()
         isFlushing = false
 
@@ -2141,7 +2233,7 @@ final class ImportEnrichmentService {
             )
 
             if patch.lyricShouldFlush {
-                if track.allowsAutomaticLyrics && track.ttmlLyricText == nil, let ttml = patch.ttmlLyricText {
+                if Self.needsLyrics(track), let ttml = patch.ttmlLyricText {
                     track.ttmlLyricText = ttml
                 } else {
                     effectivePatch.ttmlLyricText = nil
@@ -2519,17 +2611,18 @@ final class ImportEnrichmentService {
         guard queue.isEmpty, runningRequests.isEmpty, pendingFlushPatches.isEmpty, isFlushing == false
         else { return }
 
+        guard itemStates.values.allSatisfy(\.isTerminal) else { return }
+        captureSavedStates()
         trackByID.removeAll()
         queuedRequests.removeAll()
         runningRequests.removeAll()
 
-        guard itemStates.values.allSatisfy(\.isTerminal) else { return }
         let finishedStates = Array(itemStates.values)
         if finishedStates.isEmpty == false {
             // Keep the most recent completion's value snapshots after releasing
             // Track references, so automation can collect provider outcomes.
             completedPartWarnings = Dictionary(uniqueKeysWithValues: finishedStates.map {
-                ($0.trackID, Self.enrichmentWarnings(for: $0))
+                ($0.trackID, $0.persistsImportParts ? Self.enrichmentWarnings(for: $0) : [])
             })
             let failedTrackIDs = finishedStates.filter(\.hasTerminalFailure).map(\.trackID)
             let summary = ImportEnrichmentCompletionSummary(
@@ -2553,6 +2646,7 @@ final class ImportEnrichmentService {
             pendingAlbumMetadataCount: 0,
             pendingArtistArtworkCount: 0,
             pendingAlbumArtworkCount: 0,
+            pendingMotionArtworkCount: 0,
             runningCount: 0,
             flushPendingCount: 0
         )
@@ -2590,16 +2684,18 @@ final class ImportEnrichmentService {
     }
 
     private func acceptsResult(for request: ImportEnrichmentPartRequest) -> Bool {
+        guard !Task.isCancelled, runningRequests.contains(request) else { return false }
         guard !isClosed, let track = trackByID[request.trackID] else { finish(request); return false }
         guard queryTokens[request] == queryToken(for: track) else {
-            finish(request)
             if var state = itemStates[request.trackID] {
                 state.title = track.title
                 state.artist = track.artist
                 state.album = track.album
                 state.setState(.pending, for: request.part)
                 itemStates[request.trackID] = state
-                enqueuePart(request.part, for: request.trackID)
+                finish(request, requeue: true)
+            } else {
+                finish(request)
             }
             return false
         }
@@ -2607,10 +2703,12 @@ final class ImportEnrichmentService {
     }
 
     private func finish(_ request: ImportEnrichmentPartRequest, requeue: Bool = false) {
+        guard !Task.isCancelled else { return }
         queryTokens[request] = nil
 
         runningRequests.remove(request)
         activeTasks[request] = nil
+        if request.part == .motionArtwork, !requeue { albumMotionRequests[request.trackID] = nil }
 
         if requeue {
             queue.append(request)
@@ -2622,7 +2720,7 @@ final class ImportEnrichmentService {
             category: .import
         )
 
-        refreshProgress()
+        scheduleProgressRefresh()
 
         if let state = itemStates[request.trackID], state.isTerminal {
             trackByID[request.trackID] = nil
