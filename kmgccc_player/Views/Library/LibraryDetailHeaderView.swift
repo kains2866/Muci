@@ -1071,7 +1071,16 @@ struct ArtistInfoEditSheet: View {
                 SettingsSection("基础信息") {
                     labeledField("艺人名称", prompt: "艺人名称", text: $displayName)
                 }
-                labeledEditor("介绍", prompt: "添加艺人介绍…", text: artistMetadataField($description, named: "description"))
+                VStack(alignment: .leading, spacing: TrackInfoEditorLayout.rowSpacing) {
+                    SettingsSectionTitle("介绍")
+                    TrackInfoTextEditorBox(
+                        prompt: "添加艺人介绍…",
+                        text: artistMetadataField($description, named: "description"),
+                        height: 148,
+                        reservesScrollGutter: false
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             case .details:
                 ArtistMetadataMatchingSection(
                     results: metadataSearch,
