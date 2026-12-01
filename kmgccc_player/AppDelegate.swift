@@ -6,6 +6,10 @@
 //
 
 import AppKit
+import SwiftUI
+
+private protocol KeyboardVolumeHostingView {}
+extension NSHostingView: KeyboardVolumeHostingView {}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -165,10 +169,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return self.canHandleSeekKey ? nil : event
                 }
                 return self.handleSeekKey(.forward) ? nil : event
+            case 125, 126:
+                guard let playbackCoordinator = self.playbackCoordinator,
+                      NSApp.modalWindow == nil else { return event }
+                let presentation = playbackCoordinator.presentation
+                guard let volume = Self.keyboardVolumeDestination(
+                    for: event, in: window, isAppActive: NSApp.isActive,
+                    volumeControlTarget: AppSettings.shared.volumeControlTarget,
+                    isVolumeControlEnabled: presentation.isVolumeControlEnabled,
+                    currentVolume: presentation.volume
+                ) else { return event }
+                if volume != presentation.volume {
+                    playbackCoordinator.setVolume(volume)
+                }
+                return nil
             default:
                 return event
             }
         }
+    }
+
+    static func keyboardVolumeDestination(
+        for event: NSEvent,
+        in window: NSWindow?,
+        isAppActive: Bool,
+        volumeControlTarget: AppSettings.VolumeControlTarget,
+        isVolumeControlEnabled: Bool,
+        currentVolume: Double
+    ) -> Double? {
+        guard event.type == .keyDown,
+              event.keyCode == 125 || event.keyCode == 126,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              isAppActive,
+              volumeControlTarget == .app,
+              isVolumeControlEnabled,
+              currentVolume.isFinite,
+              let window, window.isKeyWindow, !window.isSheet, window.attachedSheet == nil,
+              !isSettingsWindow(window),
+              canUseKeyboardVolume(in: window) else { return nil }
+
+        let adjustment = event.keyCode == 126 ? 0.05 : -0.05
+        return VolumeControlBehavior.clamped(currentVolume + adjustment)
+    }
+
+    private static func canUseKeyboardVolume(in window: NSWindow) -> Bool {
+        let responder = window.firstResponder
+        if let responder, responder !== window {
+            guard let host = responder as? NSView,
+                  host is KeyboardVolumeHostingView else { return false }
+            var ancestor = host.superview
+            while let view = ancestor {
+                if view is NSControl || view is NSCollectionView || view is NSScrollView {
+                    return false
+                }
+                ancestor = view.superview
+            }
+        }
+
+        guard let focused = window.accessibilityFocusedUIElement as? any NSAccessibilityProtocol,
+              let role = focused.accessibilityRole(), role != .window else { return true }
+        return (focused as AnyObject) === responder && (role == .group || role == .splitGroup || role == .unknown)
     }
 
     private func dispatchPlaybackCommand(_ command: AppPlaybackCommand) -> Bool {
