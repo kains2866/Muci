@@ -1057,10 +1057,12 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
 
         let affectedTracks = allTracks.filter {
             LibraryNormalization.containsArtist(original.canonicalName, in: $0)
+                || LibraryNormalization.activeAlbumArtistCreditBaseline(for: $0)?.clusterKey == original.canonicalName
                 || $0.userMetadataOverride?.albumGroupKey.flatMap { renamedAlbumKeys[$0] } != nil
         }
         for track in affectedTracks {
             let originalMetadata = LibraryMetadataEditSnapshot(track)
+            let baseline = LibraryNormalization.activeAlbumArtistCreditBaseline(for: track)
             track.artist = LibraryNormalization.replacingArtistComponent(
                 in: track.artist,
                 matching: original.canonicalName,
@@ -1071,23 +1073,28 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
                 return TrackCredit(
                     id: credit.id,
                     displayName: resolvedName,
-                    role: credit.role
+                    role: credit.role,
+                    isCompatibilityFallback: credit.isCompatibilityFallback
                 )
             }
-            if var correction = track.userMetadataOverride {
-                correction.artistDisplay = track.artist
+            if let previousCorrection = track.userMetadataOverride {
+                var correction = previousCorrection
                 if let key = correction.albumGroupKey, let renamedKey = renamedAlbumKeys[key] {
                     correction.albumGroupKey = renamedKey
                 }
-                correction.editedAt = Date()
-                track.userMetadataOverride = correction
+                if let baseline {
+                    correction.artistCreditAlbumBaseline = baseline.renamingArtist(
+                        matching: original.canonicalName,
+                        to: resolvedName,
+                        rawArtist: track.artist
+                    )
+                }
+                if correction != previousCorrection {
+                    correction.editedAt = Date()
+                    track.userMetadataOverride = correction
+                }
             }
-            let groupKey = track.userMetadataOverride?.albumGroupKey
             track.recordManualMetadataEdits(since: originalMetadata)
-            if var correction = track.userMetadataOverride {
-                correction.albumGroupKey = groupKey
-                track.userMetadataOverride = correction
-            }
         }
         _ = await persistTrackMetaOnly(affectedTracks, reason: "artistRename")
     }
@@ -1501,7 +1508,8 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
                 id: credit.id,
                 displayName: intern(credit.displayName),
                 role: credit.role,
-                canonicalName: intern(credit.canonicalName)
+                canonicalName: intern(credit.canonicalName),
+                isCompatibilityFallback: credit.isCompatibilityFallback
             )
         }
 
@@ -1554,6 +1562,7 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
         let duration: Double
         let artist: String
         let credits: [TrackCredit]
+        let albumCreditBaseline: TrackCreditAlbumBaseline?
         let album: String
         let albumArtist: String?
         let assignedAlbumKey: String?
@@ -1568,6 +1577,7 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
             duration = track.duration.isFinite ? track.duration : 0
             artist = track.artist
             credits = track.artistCredits
+            albumCreditBaseline = LibraryNormalization.activeAlbumArtistCreditBaseline(for: track)
             album = track.album
             albumArtist = track.albumArtist
             assignedAlbumKey = track.userMetadataOverride?.albumGroupKey
@@ -1589,6 +1599,7 @@ final class SwiftDataLibraryRepository: LibraryRepositoryProtocol {
 
         func changesAlbumGrouping(from previous: Self) -> Bool {
             artist != previous.artist || credits != previous.credits
+                || albumCreditBaseline != previous.albumCreditBaseline
                 || album != previous.album || albumArtist != previous.albumArtist
                 || assignedAlbumKey != previous.assignedAlbumKey
                 || programAlbumKey != previous.programAlbumKey || programArtist != previous.programArtist

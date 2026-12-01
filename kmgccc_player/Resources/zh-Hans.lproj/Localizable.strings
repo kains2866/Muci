@@ -192,6 +192,9 @@
 "edit.track.track_title" = "歌曲标题";
 "edit.track.artist" = "艺人";
 "edit.track.artist_name" = "艺人名称";
+"edit.track.performer_credits" = "参与艺人";
+"edit.track.performer_credits_help" = "每行填写一位参与艺人，组合名称请保留在同一行。清空列表后，艺人列表将使用歌曲的显示署名。";
+"edit.track.performer_credits_suggest" = "按 & 建议拆分";
 "edit.track.album" = "专辑";
 "edit.track.album_name" = "专辑名称";
 "edit.track.description" = "歌曲描述";

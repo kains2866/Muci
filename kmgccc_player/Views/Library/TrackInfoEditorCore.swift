@@ -68,6 +68,7 @@ struct TrackInfoEditorCore: View {
     @Binding var artworkData: Data?
     @Binding var lyricsTimeOffsetMs: Double
     var onArtworkEdited: (() -> Void)? = nil
+    var artistCreditsText: Binding<String>? = nil
 
     @State private var pendingMotionCandidate: MusicEnrichmentResult?
     @State private var pendingMotionVideo: MotionVideoImportSelection?
@@ -206,6 +207,13 @@ struct TrackInfoEditorCore: View {
             }
             artworkSection
             TrackInfoBasicsSection(title: $title, artist: $artist, album: $album, duration: duration)
+            if let artistCreditsText {
+                let hasExplicitPerformers = lyricsSearchTrack.map { !TrackCredit.structuredPerformers(for: $0).isEmpty } == true
+                TrackInfoArtistCreditsSection(
+                    text: artistCreditsText,
+                    suggestions: hasExplicitPerformers ? nil : TrackCredit.suggestedPerformerNames(from: artist)
+                )
+            }
             if let motionQuery {
                 SettingsSection("动态封面") {
                     MotionArtworkSearchSection(

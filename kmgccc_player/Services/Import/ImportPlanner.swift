@@ -1512,7 +1512,7 @@ final class ImportPlanner {
         if let artistOverride, !artistOverride.isEmpty {
             effectiveArtist = artistOverride
             effectiveAlbumArtist = artistOverride
-            effectiveArtistCredits = [TrackCredit(displayName: artistOverride, role: .primary)]
+            effectiveArtistCredits = TrackCredit.fallback(for: artistOverride)
         } else {
             effectiveArtist = preview.artist
             effectiveAlbumArtist = preview.albumArtist

@@ -422,6 +422,36 @@ struct TrackInfoDescriptionSection: View {
     }
 }
 
+struct TrackInfoArtistCreditsSection: View {
+    @Binding var text: String
+    let suggestions: [String]?
+
+    private let title = String(localized: "edit.track.performer_credits", defaultValue: "Artist Credits")
+
+    var body: some View {
+        SettingsSection(title) {
+            VStack(alignment: .leading, spacing: TrackInfoEditorLayout.rowSpacing) {
+                Text(String(
+                    localized: "edit.track.performer_credits_help",
+                    defaultValue: "Enter one credited artist per line. Keep a group name on one line. Clear the list to use the song’s display credit for the Artists list."
+                ))
+                .settingsDescriptionStyle()
+                TrackInfoTextEditorBox(prompt: nil, text: $text, height: 90)
+                    .accessibilityLabel(title)
+                if let suggestions, text != suggestions.joined(separator: "\n") {
+                    Button(String(
+                        localized: "edit.track.performer_credits_suggest",
+                        defaultValue: "Suggest Names From &"
+                    )) {
+                        text = suggestions.joined(separator: "\n")
+                    }
+                    .buttonStyle(AppPanelButtonStyle())
+                }
+            }
+        }
+    }
+}
+
 struct TrackInfoMetadataLookupSection: View {
     let isLookupInFlight: Bool
     let message: String?

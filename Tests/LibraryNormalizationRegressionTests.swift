@@ -24,6 +24,9 @@ struct AlbumSection {
 
 struct UserMetadataOverride {
     var albumGroupKey: String?
+    var artistCreditAlbumBaseline: TrackCreditAlbumBaseline?
+    var manuallyEditedFields: Set<String>?
+    var editedAt = Date()
 }
 
 /// Mirrors the app's shared-media album context (Services/Import/AudioProgramAlbumContext.swift).
@@ -75,8 +78,146 @@ struct LibraryNormalizationRegressionTests {
         )
         expect(renamed == "Fumeng, Marz23", "Expected comma-separated artist replacement to preserve the other artist")
 
+        expectCollaborationMembership()
+        expectManualCreditResolution()
+        expectDisplayArtistEdits()
         expectAlbumKeyContract()
         print("LibraryNormalizationRegressionTests passed")
+    }
+
+    private static func expectCollaborationMembership() {
+        let track = Track()
+        track.artist = "BIGBANG & 2NE1"
+        track.artistCredits = TrackCredit.fallback(for: track.artist)
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == ["bigbang & 2ne1"],
+            "Unresolved ampersand credits must remain intact"
+        )
+
+        track.artistCredits = TrackCredit.fromNCMArtists([["BIGBANG", "1"], ["2NE1", "2"]]) + [
+            TrackCredit(displayName: "2NE1", role: .remixer),
+            TrackCredit(displayName: "Writer", role: .composer),
+            TrackCredit(displayName: "Producer", role: .producer)
+        ]
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == ["bigbang", "2ne1"],
+            "Structured credits must index each performer once"
+        )
+        expect(
+            TrackCredit.supersededArtistKey(
+                rawArtist: track.artist, indexedArtistKeys: LibraryNormalization.artistCanonicalNames(for: track)
+            ) == "bigbang & 2ne1",
+            "A resolved composite must be identifiable for retirement from the Artists list"
+        )
+
+        track.artistCredits = [TrackCredit(displayName: "Earth, Wind & Fire")]
+        track.artist = "Earth, Wind & Fire"
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == ["earth, wind & fire"],
+            "An explicit single artist credit must preserve the full group name"
+        )
+
+        track.artistCredits = TrackCredit.fallback(for: "福梦, Marz23")
+        track.artist = "福梦, Marz23"
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == ["福梦", "marz23"],
+            "A synthesized credit must retain the legacy comma projection"
+        )
+        let legacy = Data(#"[{"id":"AB8CE903-57E7-49C4-8819-26CFE12BA6DE","displayName":"福梦,  Marz23","canonicalName":"福梦, marz23","role":"primary"}]"#.utf8)
+        track.artistCredits = try! JSONDecoder().decode([TrackCredit].self, from: legacy)
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == ["福梦", "marz23"],
+            "An old single compatibility credit without provenance must retain its membership"
+        )
+        track.userMetadataOverride = UserMetadataOverride(manuallyEditedFields: ["artist", "artistCredits"], editedAt: Date())
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == ["福梦", "marz23"],
+            "An old raw import override must retain the legacy comma projection"
+        )
+
+        track.artist = ""
+        track.artistCredits = [
+            TrackCredit(displayName: "Writer", role: .composer),
+            TrackCredit(displayName: "Producer", role: .producer)
+        ]
+        expect(
+            LibraryNormalization.artistCanonicalNames(for: track) == [LibraryNormalization.normalizeArtist(nil)],
+            "Non-performing credits must never supply the artist index"
+        )
+    }
+
+    private static func expectManualCreditResolution() {
+        let track = Track()
+        track.artist = "imase & なとり"
+        track.album = "Same title"
+        let producer = TrackCredit(displayName: "Producer", role: .producer)
+        track.artistCredits = TrackCredit.fallback(for: track.artist) + [producer]
+        let sibling = Track()
+        sibling.artist = track.artist
+        sibling.album = track.album
+        let otherRelease = (0..<2).map { _ in
+            let otherTrack = Track()
+            otherTrack.artist = "Other artist"
+            otherTrack.album = track.album
+            return otherTrack
+        }
+        let tracks = [track, sibling] + otherRelease
+        let before = LibraryNormalization.buildAlbumGrouping(tracks: tracks)
+        let suggestion = TrackCredit.suggestedPerformerNames(from: track.artist)
+        expect(suggestion == ["imase", "なとり"], "Expected a reviewable suggestion for a spaced ampersand")
+        expect(TrackCredit.suggestedPerformerNames(from: "AC/DC") == nil, "Do not suggest splitting a slash")
+        expect(TrackCredit.suggestedPerformerNames(from: "A&B") == nil, "Do not suggest splitting an unspaced name")
+        expect(TrackCredit.suggestedPerformerNames(from: "A ＆ B") == ["A", "B"], "Recognize a spaced full-width ampersand")
+        expect(
+            TrackCredit.suggestedPerformerNames(from: "A＆B & Guest") == ["A＆B", "Guest"],
+            "A suggestion must preserve punctuation inside an individual name"
+        )
+        expect(TrackCredit.suggestedPerformerNames(from: "A & ") == nil, "Reject an incomplete suggestion")
+        expect(LibraryNormalization.artistCanonicalNames(for: track) == ["imase & なとり"], "Previewing a split must keep the index intact")
+
+        TrackCredit.applyPerformerEdit(["imase", "なとり", "IMASE"], to: track)
+        let after = LibraryNormalization.buildAlbumGrouping(tracks: tracks)
+        expect(track.artist == "imase & なとり", "Saving credits must retain the raw display")
+        expect(track.artistCredits.contains(producer), "Saving performers must retain producer credits")
+        expect(LibraryNormalization.artistCanonicalNames(for: track) == ["imase", "なとり"], "Save must deduplicate confirmed performers")
+        expect(before.albumKeyByTrackID == after.albumKeyByTrackID, "Confirming a collaboration must retain both same-title album assignments")
+        let afterNames = Dictionary(uniqueKeysWithValues: after.sections.map { ($0.key, $0.artistName) })
+        expect(before.sections.allSatisfy { afterNames[$0.key] == $0.artistName }, "Confirming credits must retain album display artists")
+
+        TrackCredit.applyPerformerEdit(["imase & なとり"], to: track)
+        expect(LibraryNormalization.artistCanonicalNames(for: track) == ["imase & なとり"], "A confirmed group name must remain one artist")
+    }
+
+    private static func expectDisplayArtistEdits() {
+        let track = Track()
+        track.artist = "BIGBANG & 2NE1"
+        let producer = TrackCredit(displayName: "Producer", role: .producer)
+        track.artistCredits = TrackCredit.fallback(for: track.artist) + [producer]
+        TrackCredit.applyPerformerEdit(["BIGBANG", "2NE1"], to: track)
+        let confirmed = track.artistCredits
+        let baseline = LibraryNormalization.activeAlbumArtistCreditBaseline(for: track)
+
+        TrackCredit.applyDisplayArtistEdit("Collaboration billing", to: track)
+        expect(track.artist == "Collaboration billing", "Display edits must save the new label")
+        expect(track.artistCredits == confirmed, "Display edits must preserve confirmed credit IDs, names and roles")
+        expect(LibraryNormalization.artistCanonicalNames(for: track) == ["bigbang", "2ne1"], "Display edits must preserve performer membership")
+        let updatedBaseline = LibraryNormalization.activeAlbumArtistCreditBaseline(for: track)
+        expect(updatedBaseline?.rawArtist == "Collaboration billing", "The existing album grouping baseline must follow the edited display")
+        expect(updatedBaseline?.clusterKey == baseline?.clusterKey, "Display-only edits must retain album grouping")
+
+        TrackCredit.applyPerformerEdit([], to: track)
+        expect(LibraryNormalization.artistCanonicalNames(for: track) == ["collaboration billing"], "Reset must restore fallback membership")
+        expect(track.artistCredits.contains(producer), "Reset must preserve non-performer credits")
+        TrackCredit.applyDisplayArtistEdit("A & B", to: track)
+        expect(track.artistCredits.first?.displayName == "A & B", "Fallback credits must follow the display label")
+        expect(LibraryNormalization.artistCanonicalNames(for: track) == ["a & b"], "Fallback edits must preserve a literal ampersand")
+
+        var legacyCredit = TrackCredit(displayName: "A")
+        legacyCredit.isCompatibilityFallback = nil
+        track.artistCredits = [legacyCredit]
+        TrackCredit.applyDisplayArtistEdit("A", to: track)
+        track.userMetadataOverride?.manuallyEditedFields = ["artist", "artistCredits"]
+        expect(TrackCredit.structuredPerformers(for: track).map(\.id) == [legacyCredit.id], "A recognized legacy structured credit must remain structured when the label matches")
     }
 
     // §10.3 evidence ordering for composeAlbumKey. Default parameters must

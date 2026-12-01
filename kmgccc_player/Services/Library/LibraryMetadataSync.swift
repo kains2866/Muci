@@ -90,8 +90,13 @@ final class LibraryMetadataSync {
         // Compute album counts per artist canonical key
         var albumCountByArtist: [String: Set<String>] = [:]
         var totalDurationByArtist: [String: Double] = [:]
+        var supersededCreditKeys = Set<String>()
         for track in allTracks {
-            for artistKey in LibraryNormalization.artistCanonicalNames(for: track) {
+            let artistKeys = LibraryNormalization.artistCanonicalNames(for: track)
+            if let superseded = TrackCredit.supersededArtistKey(rawArtist: track.artist, indexedArtistKeys: artistKeys) {
+                supersededCreditKeys.insert(superseded)
+            }
+            for artistKey in artistKeys {
                 albumCountByArtist[artistKey, default: []].insert(track.albumGroupKey)
                 totalDurationByArtist[artistKey, default: 0] += track.duration
             }
@@ -183,7 +188,7 @@ final class LibraryMetadataSync {
                 || sidecar.trackSortOrder != nil
                 || sidecar.customTrackOrder != nil
             if hasUserContent {
-                result.append(ArtistEntry(
+                var entry = ArtistEntry(
                     id: sidecar.id,
                     canonicalName: sidecar.canonicalName,
                     displayName: sidecar.displayName,
@@ -209,7 +214,9 @@ final class LibraryMetadataSync {
                     totalDuration: 0,
                     isOrphaned: true,
                     hasUserEditedContent: true
-                ))
+                )
+                entry.isSupersededCredit = supersededCreditKeys.contains(sidecar.canonicalName)
+                result.append(entry)
             } else {
                 try recordOrPerform([sidecar.id]) {
                     if FileManager.default.fileExists(atPath: folderURL.path) {
@@ -252,8 +259,9 @@ final class LibraryMetadataSync {
         // (O(sections × sidecars) `normalizeAlbum` string work — seconds on
         // thousand-album libraries); probing a prebuilt bucket makes it
         // O(sidecars + sections).
+        let liveKeys = Set(derived.map(\.key))
         var existingKeysByNormalizedTitle: [String: [String]] = [:]
-        for (key, candidate) in existing {
+        for (key, candidate) in existing where !liveKeys.contains(key) {
             existingKeysByNormalizedTitle[
                 LibraryNormalization.normalizeAlbum(candidate.sidecar.displayTitle),
                 default: []

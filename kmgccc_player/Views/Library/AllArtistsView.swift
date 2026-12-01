@@ -250,11 +250,12 @@ struct AllArtistsView: View {
         defer { FirstUseHitchDiagnostics.end(token) }
 
         let trimmed = normalizedSearchText
+        let entries = visibleArtistEntries
         let base: [ArtistEntry]
         if trimmed.isEmpty {
-            base = libraryVM.artistEntries
+            base = entries
         } else {
-            base = libraryVM.artistEntries.filter {
+            base = entries.filter {
                 $0.displayName.lowercased().contains(trimmed)
             }
         }
@@ -263,6 +264,10 @@ struct AllArtistsView: View {
 
     private var customOrderSourceArtists: [ArtistEntry] {
         libraryVM.sortedArtistEntriesForDisplay(libraryVM.artistEntries)
+    }
+
+    private var visibleArtistEntries: [ArtistEntry] {
+        libraryVM.artistEntries.filter { !$0.isSupersededCredit }
     }
 
     private var normalizedSearchText: String {

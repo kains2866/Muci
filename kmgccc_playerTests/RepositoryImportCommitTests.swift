@@ -102,6 +102,207 @@ final class RepositoryImportCommitTests: XCTestCase {
         XCTAssertFalse(artists.contains { $0.displayName == "Previous Artist" && $0.trackCount != 0 })
     }
 
+    func testCollaborationCreditEditAndRebuildKeepTrackAndRetireCompositeArtist() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let unresolved = makeTrack(title: "Legacy collaboration", root: fixture.root)
+        unresolved.artist = "BIGBANG & 2NE1"
+        unresolved.artistCredits = TrackCredit.fallback(for: unresolved.artist)
+        unresolved.album = "Legacy release"
+        let structured = makeTrack(title: "Structured collaboration", root: fixture.root)
+        structured.artist = unresolved.artist
+        structured.artistCredits = TrackCredit.fromNCMArtists([["BIGBANG", "1"], ["2NE1", "2"]])
+        structured.album = "Structured release"
+        let group = makeTrack(title: "Group track", root: fixture.root)
+        group.artist = "Simon & Garfunkel"
+        group.artistCredits = [TrackCredit(displayName: group.artist)]
+        let legacyComma = makeTrack(title: "Legacy comma credits", root: fixture.root)
+        legacyComma.artist = "BIGBANG, 2NE1"
+        legacyComma.artistCredits = TrackCredit.fallback(for: legacyComma.artist)
+        let tracks = [unresolved, structured, group, legacyComma]
+        let imported = await repository.commitImportedTracks(tracks)
+        XCTAssertEqual(Set(imported.persistedTrackIDs), Set(tracks.map(\.id)))
+        let initialEntries = await repository.fetchArtistEntries()
+        let compositeKey = LibraryNormalization.normalizeArtist(unresolved.artist)
+        var composite = try XCTUnwrap(initialEntries.first { $0.canonicalName == compositeKey })
+        XCTAssertEqual(composite.trackCount, 1)
+        XCTAssertEqual(initialEntries.first { $0.canonicalName == "bigbang" }?.trackCount, 2)
+        XCTAssertEqual(initialEntries.first { $0.canonicalName == "2ne1" }?.trackCount, 2)
+        composite.description = "Keep this description"
+        composite.manuallyEditedFields = ["description", "artwork"]
+        composite.artworkFileName = "artwork.png"
+        let artwork = Data("saved artwork".utf8)
+        composite.artworkData = artwork
+        let storedComposite = try await repository.updateArtistEntry(composite)
+        let artworkURL = try XCTUnwrap(storedComposite.artworkFileURL)
+        let originalAlbumKey = unresolved.albumGroupKey
+        let playlist = try await repository.createPlaylist(name: "Keep membership")
+        try await repository.replacePlaylistTracks([unresolved], in: playlist, itemAddedAt: [:])
+
+        TrackCredit.applyPerformerEdit(["BIGBANG", "2NE1", "2NE1"], to: unresolved)
+        let saved = await repository.persistTrackMetaOnly([unresolved], reason: "testCollaborationCredits")
+        XCTAssertEqual(saved.persistedTrackIDs, [unresolved.id])
+
+        func verifyProjection() async throws {
+            let sections = await repository.fetchArtistSections()
+            let counts = Dictionary(uniqueKeysWithValues: sections.map { ($0.key, $0.trackCount) })
+            XCTAssertEqual(counts, ["bigbang": 3, "2ne1": 3, "simon & garfunkel": 1])
+            let persistedTracks = await repository.fetchTracks(in: nil)
+            XCTAssertEqual(Set(persistedTracks.map(\.id)), Set(tracks.map(\.id)))
+            let track = try XCTUnwrap(persistedTracks.first { $0.id == unresolved.id })
+            XCTAssertEqual(track.artist, "BIGBANG & 2NE1")
+            XCTAssertEqual(track.albumGroupKey, originalAlbumKey)
+            XCTAssertEqual(track.mediaLocator, unresolved.mediaLocator)
+            let playlists = await repository.fetchPlaylists()
+            XCTAssertEqual(playlists.first { $0.id == playlist.id }?.tracks.map(\.id), [track.id])
+            let entries = await repository.fetchArtistEntries()
+            let retired = try XCTUnwrap(entries.first { $0.id == composite.id })
+            XCTAssertTrue(retired.isSupersededCredit)
+            XCTAssertTrue(retired.isOrphaned)
+            XCTAssertEqual(retired.description, composite.description)
+            XCTAssertEqual(try Data(contentsOf: artworkURL), artwork)
+        }
+
+        try await verifyProjection()
+        let rebuilt = await repository.clearIndexCacheAndRebuild()
+        XCTAssertEqual(rebuilt, .loaded)
+        try await verifyProjection()
+    }
+
+    func testSameTitleLiveSidecarsSurviveCollaborationMembershipInEitherOrder() throws {
+        for collaborationFirst in [true, false] {
+            let fixture = try RepositoryFixture()
+            defer { fixture.cleanup() }
+            let tracks = ["A & B", "A & B", "B", "B"].enumerated().map { index, artist in
+                let track = makeTrack(title: "Song \(index)", root: fixture.root)
+                track.artist = artist
+                track.artistCredits = TrackCredit.fallback(for: artist)
+                track.album = "Shared Title"
+                return track
+            }
+            let before = LibraryNormalization.buildAlbumGrouping(tracks: tracks)
+            let collaboration = try XCTUnwrap(before.sections.first { $0.artistCanonicalName == "a & b" })
+            let solo = try XCTUnwrap(before.sections.first { $0.artistCanonicalName == "b" })
+            let sync = LibraryMetadataSync()
+            for track in tracks {
+                track.albumGroupKey = try XCTUnwrap(before.albumKeyByTrackID[track.id])
+            }
+            let initial = try sync.sync(
+                derivedArtists: [],
+                derivedAlbums: [collaboration, solo],
+                allTracks: tracks,
+                artistSidecars: [],
+                albumSidecars: [],
+                libraryService: fixture.libraryService
+            )
+            for (index, entry) in initial.albums.enumerated() {
+                var sidecar = try XCTUnwrap(fixture.libraryService.loadAlbumSidecar(albumID: entry.id))
+                sidecar.description = "Description \(index)"
+                sidecar.year = 2000 + index
+                sidecar.artworkFileName = "artwork.png"
+                sidecar.manuallyEditedFields = ["description", "year", "artwork"]
+                sidecar.updatedAt = Date(timeIntervalSince1970: Double(index))
+                try fixture.libraryService.writeAlbumSidecar(sidecar, artworkData: Data("Artwork \(index)".utf8))
+            }
+
+            TrackCredit.applyPerformerEdit(["A", "B"], to: tracks[0])
+            let previous = LibraryMetadataEditSnapshot(tracks[0])
+            TrackCredit.applyDisplayArtistEdit("a & b", to: tracks[0])
+            tracks[0].recordManualMetadataEdits(since: previous)
+            let after = LibraryNormalization.buildAlbumGrouping(tracks: tracks)
+            XCTAssertEqual(after.albumKeyByTrackID, before.albumKeyByTrackID)
+            let updated = try XCTUnwrap(after.sections.first { $0.key == collaboration.key })
+            XCTAssertTrue(updated.memberArtistCanonicalNames.contains("b"))
+            let sections = collaborationFirst ? [updated, solo] : [solo, updated]
+            let refreshed = try sync.sync(
+                derivedArtists: [],
+                derivedAlbums: sections,
+                allTracks: tracks,
+                artistSidecars: [],
+                albumSidecars: fixture.libraryService.loadAlbumSidecarsFromDisk(),
+                libraryService: fixture.libraryService
+            )
+
+            let reloaded = fixture.libraryService.loadAlbumSidecarsFromDisk()
+            XCTAssertEqual(reloaded.count, 2)
+            for (index, entry) in initial.albums.enumerated() {
+                XCTAssertEqual(refreshed.albums.first { $0.canonicalKey == entry.canonicalKey }?.id, entry.id)
+                let stored = try XCTUnwrap(reloaded.first { $0.sidecar.id == entry.id })
+                XCTAssertEqual(stored.sidecar.canonicalKey, entry.canonicalKey)
+                XCTAssertEqual(stored.sidecar.description, "Description \(index)")
+                XCTAssertEqual(stored.sidecar.year, 2000 + index)
+                XCTAssertEqual(stored.sidecar.manuallyEditedFields, ["description", "year", "artwork"])
+                let artwork = try XCTUnwrap(stored.sidecar.artworkFileName)
+                XCTAssertEqual(try Data(contentsOf: stored.folderURL.appendingPathComponent(artwork)), Data("Artwork \(index)".utf8))
+            }
+        }
+    }
+
+    func testArtistRenameMigratesOnlyExistingPerformerBaselinesAcrossReload() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let edited = makeTrack(title: "Confirmed", root: fixture.root)
+        let unedited = makeTrack(title: "Imported", root: fixture.root)
+        let otherTracks = [makeTrack(title: "First other", root: fixture.root), makeTrack(title: "Second other", root: fixture.root)]
+        for track in [edited, unedited] {
+            track.artist = "A & B"
+            track.artistCredits = TrackCredit.fromNCMArtists([["A"], ["B"]])
+        }
+        for track in otherTracks {
+            track.artist = "C"
+            track.artistCredits = TrackCredit.fallback(for: track.artist)
+        }
+        let tracks = [edited, unedited] + otherTracks
+        tracks.forEach { $0.album = "Shared Title" }
+        edited.title = "Manual title"
+        edited.userMetadataOverride = UserMetadataOverride(
+            title: edited.title,
+            manuallyEditedFields: ["title"],
+            editedAt: Date()
+        )
+        TrackCredit.applyPerformerEdit(["B"], to: edited)
+        XCTAssertEqual(edited.userMetadataOverride?.artistCreditAlbumBaseline?.clusterKey, "a")
+        let imported = await repository.commitImportedTracks(tracks)
+        XCTAssertEqual(Set(imported.persistedTrackIDs), Set(tracks.map(\.id)))
+        let oldKey = edited.albumGroupKey
+        XCTAssertEqual(oldKey, unedited.albumGroupKey)
+        let albums = await repository.fetchAlbumEntries()
+        let albumID = try XCTUnwrap(albums.first { $0.canonicalKey == oldKey }).id
+        let artists = await repository.fetchArtistEntries()
+        let original = try XCTUnwrap(artists.first { $0.canonicalName == "a" })
+        var renamed = original
+        renamed.displayName = "Renamed A"
+        try await repository.applyArtistEdits(original: original, updated: renamed)
+
+        let expectedKey = LibraryNormalization.renamedArtistAlbumKey(existingKey: oldKey, newArtistCanonicalName: "renamed a")
+        XCTAssertNotEqual(expectedKey, oldKey)
+        XCTAssertEqual(edited.albumGroupKey, expectedKey)
+        XCTAssertEqual(unedited.albumGroupKey, expectedKey)
+        let reloaded = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let load = await reloaded.reloadFromLibrary()
+        XCTAssertEqual(load, .loaded)
+        let fetched = await reloaded.fetchTracks(ids: [edited.id, unedited.id])
+        let storedEdited = try XCTUnwrap(fetched.first { $0.id == edited.id })
+        let storedUnedited = try XCTUnwrap(fetched.first { $0.id == unedited.id })
+        XCTAssertEqual(storedEdited.albumGroupKey, expectedKey)
+        XCTAssertEqual(storedUnedited.albumGroupKey, expectedKey)
+        XCTAssertEqual(storedEdited.artist, "A & B")
+        XCTAssertEqual(storedUnedited.artist, "A & B")
+        XCTAssertEqual(storedUnedited.artistCredits.map(\.canonicalName), ["renamed a", "b"])
+        XCTAssertNil(storedUnedited.userMetadataOverride?.artistCreditAlbumBaseline)
+        XCTAssertEqual(storedEdited.userMetadataOverride?.artistCreditAlbumBaseline, TrackCreditAlbumBaseline(
+            rawArtist: "A & B",
+            clusterKey: "renamed a",
+            displayName: "Renamed A"
+        ))
+        XCTAssertEqual(storedEdited.userMetadataOverride?.title, "Manual title")
+        XCTAssertEqual(storedEdited.userMetadataOverride?.manuallyEditedFields, ["title", "artistCredits"])
+        let storedAlbums = await reloaded.fetchAlbumEntries()
+        XCTAssertEqual(storedAlbums.first { $0.canonicalKey == expectedKey }?.id, albumID)
+    }
+
     func testIncompleteReloadRetainsTracksPlaylistManifestAndSearch() async throws {
         let fixture = try RepositoryFixture()
         defer { fixture.cleanup() }

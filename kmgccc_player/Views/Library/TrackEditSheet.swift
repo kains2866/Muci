@@ -106,6 +106,8 @@ struct TrackEditSheet: View {
 
     @State private var title: String = ""
     @State private var artist: String = ""
+    @State private var artistCreditsText: String
+    @State private var initialArtistCreditsText: String
     @State private var album: String = ""
     @State private var trackDescription: String = ""
     @State private var genreTagsText: String = ""
@@ -150,6 +152,12 @@ struct TrackEditSheet: View {
 
         _title = State(initialValue: track.title)
         _artist = State(initialValue: track.artist)
+        let creditText = LibraryNormalization.artistComponents(for: track)
+            .map(\.displayName)
+            .filter { !LibraryNormalization.isUnknownArtist($0) }
+            .joined(separator: "\n")
+        _artistCreditsText = State(initialValue: creditText)
+        _initialArtistCreditsText = State(initialValue: creditText)
         _album = State(initialValue: track.album)
         _trackDescription = State(initialValue: track.userDescription)
         _genreTagsText = State(initialValue: track.genreTags.joined(separator: ", "))
@@ -207,7 +215,8 @@ struct TrackEditSheet: View {
             lyricsText: $lyricsText,
             artworkData: $artworkData,
             lyricsTimeOffsetMs: $lyricsTimeOffsetMs,
-            onArtworkEdited: { artworkWasEdited = true }
+            onArtworkEdited: { artworkWasEdited = true },
+            artistCreditsText: $artistCreditsText
         )
         .onAppear {
             if LogConfig.perfDebugEnabled {
@@ -303,6 +312,7 @@ struct TrackEditSheet: View {
         let metadataChanged =
             savedTitle != track.title
             || savedArtist != track.artist
+            || editedPerformerNames != nil
             || savedAlbum != track.album
             || trackDescription != track.userDescription
             || parsedGenreTags(from: genreTagsText) != track.genreTags
@@ -342,6 +352,13 @@ struct TrackEditSheet: View {
         )
     }
 
+    private var editedPerformerNames: [String]? {
+        guard artistCreditsText != initialArtistCreditsText else { return nil }
+        if artistCreditsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
+        let names = TrackCredit.normalizedPerformerNames(artistCreditsText.components(separatedBy: .newlines))
+        return names.isEmpty ? nil : names
+    }
+
     private func reason(for mode: TrackEditPersistenceMode, preferredReason: String?) -> String {
         switch mode {
         case .metaOnly:
@@ -358,14 +375,14 @@ struct TrackEditSheet: View {
         guard changeSet.hasChanges else { return }
 
         let originalMetadata = LibraryMetadataEditSnapshot(track)
-        let previousArtist = track.artist
         track.title =
             title.isEmpty ? NSLocalizedString("library.unknown_title", comment: "") : title
-        track.artist =
-            artist.isEmpty ? NSLocalizedString("library.unknown_artist", comment: "") : artist
-        if track.artist != previousArtist {
-            track.artistCredits = TrackCredit.fallback(for: track.artist)
-                + track.artistCredits.filter { !$0.role.isArtistContributor }
+        TrackCredit.applyDisplayArtistEdit(
+            artist.isEmpty ? NSLocalizedString("library.unknown_artist", comment: "") : artist,
+            to: track
+        )
+        if let editedPerformerNames {
+            TrackCredit.applyPerformerEdit(editedPerformerNames, to: track)
         }
         track.album = album.trimmingCharacters(in: .whitespacesAndNewlines)
         track.userDescription = trackDescription

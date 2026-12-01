@@ -841,14 +841,12 @@ struct BatchTrackEditSheet: View {
 
         isSavingCurrent = true
         let originalMetadata = LibraryMetadataEditSnapshot(track)
-        let previousArtist = track.artist
 
         track.title = title.isEmpty ? NSLocalizedString("library.unknown_title", comment: "") : title
-        track.artist = artist.isEmpty ? NSLocalizedString("library.unknown_artist", comment: "") : artist
-        if track.artist != previousArtist {
-            track.artistCredits = TrackCredit.fallback(for: track.artist)
-                + track.artistCredits.filter { !$0.role.isArtistContributor }
-        }
+        TrackCredit.applyDisplayArtistEdit(
+            artist.isEmpty ? NSLocalizedString("library.unknown_artist", comment: "") : artist,
+            to: track
+        )
         track.album = album.trimmingCharacters(in: .whitespacesAndNewlines)
         track.userDescription = trackDescription
         track.genreTags = parsedGenreTags(from: genreTagsText)

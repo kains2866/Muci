@@ -34,6 +34,7 @@ struct ArtistEntry: Identifiable {
     var totalDuration: Double
     var isOrphaned: Bool        // runtime-only: true if no matching songs exist
     var hasUserEditedContent: Bool // runtime-only: true when user-edited fields must survive zero-track cleanup
+    var isSupersededCredit = false
 
     var existingArtworkURL: URL? {
         guard let artworkFileURL,

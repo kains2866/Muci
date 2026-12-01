@@ -97,6 +97,7 @@ nonisolated struct UserMetadataOverride: Codable, Equatable, Sendable {
     var albumArtist: String?
     /// Explicit drag assignment wins over automatic same-title album grouping.
     var albumGroupKey: String?
+    var artistCreditAlbumBaseline: TrackCreditAlbumBaseline?
     var releaseYear: Int?
     /// Field names explicitly edited by the user, including intentional empty values.
     var manuallyEditedFields: Set<String>?
@@ -108,6 +109,7 @@ nonisolated struct UserMetadataOverride: Codable, Equatable, Sendable {
         album: String? = nil,
         albumArtist: String? = nil,
         albumGroupKey: String? = nil,
+        artistCreditAlbumBaseline: TrackCreditAlbumBaseline? = nil,
         releaseYear: Int? = nil,
         manuallyEditedFields: Set<String>? = nil,
         editedAt: Date
@@ -117,6 +119,7 @@ nonisolated struct UserMetadataOverride: Codable, Equatable, Sendable {
         self.album = album
         self.albumArtist = albumArtist
         self.albumGroupKey = albumGroupKey
+        self.artistCreditAlbumBaseline = artistCreditAlbumBaseline
         self.releaseYear = releaseYear
         self.manuallyEditedFields = manuallyEditedFields
         self.editedAt = editedAt

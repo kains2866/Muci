@@ -128,24 +128,17 @@ nonisolated enum LibraryNormalization {
         artistComponents(value).map { $0.canonicalName }
     }
 
-    /// Uses structured credits when they contain more than the compatibility
-    /// fallback entry. A one-entry fallback deliberately returns to the raw
-    /// parser so old tags such as "A, B" keep their established projection.
     static func artistComponents(for track: Track) -> [(canonicalName: String, displayName: String)] {
-        let credits = track.artistCredits.filter { $0.role.isArtistContributor }
-        guard credits.count > 1 else {
-            return artistComponents(track.artist)
-        }
-
+        let unknownKey = normalizeArtist(nil)
         var seen: Set<String> = []
-        return credits.compactMap { credit in
+        let components = TrackCredit.structuredPerformers(for: track).compactMap { credit -> (canonicalName: String, displayName: String)? in
             let canonicalName = normalizeArtist(credit.canonicalName)
-            guard canonicalName != normalizeArtist(nil), !seen.contains(canonicalName) else {
+            guard canonicalName != unknownKey, seen.insert(canonicalName).inserted else {
                 return nil
             }
-            seen.insert(canonicalName)
             return (canonicalName: canonicalName, displayName: displayArtist(credit.displayName))
         }
+        return components.isEmpty ? artistComponents(track.artist) : components
     }
 
     static func artistCanonicalNames(for track: Track) -> [String] {
@@ -730,11 +723,31 @@ nonisolated enum LibraryNormalization {
     }
 
     private static func primaryArtistClusterKey(for track: Track) -> String? {
+        if let baseline = activeAlbumArtistCreditBaseline(for: track) {
+            return baseline.clusterKey
+        }
         if let primary = track.artistCredits.first(where: { $0.role == .primary }),
            track.artistCredits.count > 1 {
             return normalizedNonUnknownArtist(primary.canonicalName)
         }
         return primaryArtistClusterKey(track.artist)
+    }
+
+    static func albumArtistCreditBaseline(for track: Track) -> TrackCreditAlbumBaseline {
+        if let baseline = activeAlbumArtistCreditBaseline(for: track) {
+            return baseline
+        }
+        return TrackCreditAlbumBaseline(
+            rawArtist: displayArtist(track.artist),
+            clusterKey: primaryArtistClusterKey(for: track),
+            displayName: displayArtist(track.artistCredits.first(where: \.isPrimaryArtist)?.displayName ?? track.artist)
+        )
+    }
+
+    static func activeAlbumArtistCreditBaseline(for track: Track) -> TrackCreditAlbumBaseline? {
+        guard let baseline = track.userMetadataOverride?.artistCreditAlbumBaseline,
+              baseline.rawArtist == displayArtist(track.artist) else { return nil }
+        return baseline
     }
 
     private static func representativeArtist(
@@ -771,12 +784,8 @@ nonisolated enum LibraryNormalization {
             return lhs.value.count < rhs.value.count
         }) {
             let representative = dominant.value.first
-            let primary = representative?.artistCredits.first(where: { $0.role == .primary })
-            return (
-                dominant.key,
-                primary.map { displayArtist($0.displayName) }
-                    ?? displayArtist(representative?.artist)
-            )
+            let artistName = representative.map { albumArtistCreditBaseline(for: $0).displayName } ?? unknownArtist
+            return (dominant.key, artistName)
         }
 
         return (normalizeArtist(nil), displayArtist(nil))

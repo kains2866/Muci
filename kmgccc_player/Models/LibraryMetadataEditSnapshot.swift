@@ -100,6 +100,11 @@ extension Track {
 
     nonisolated func recordManualMetadataEdits(since original: LibraryMetadataEditSnapshot) {
         let fields = LibraryMetadataEditSnapshot(self).changedFields(since: original)
+        if fields.contains("artist"), var correction = userMetadataOverride,
+           correction.artistCreditAlbumBaseline?.rawArtist != LibraryNormalization.displayArtist(artist) {
+            correction.artistCreditAlbumBaseline = nil
+            userMetadataOverride = correction
+        }
         if fields.contains("album"), var correction = userMetadataOverride {
             correction.albumGroupKey = nil
             userMetadataOverride = correction
