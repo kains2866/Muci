@@ -592,12 +592,13 @@ struct LibraryDetailHeaderView: View {
             editButton
             if case .artist(let artist, _) = config, artist.hasArtwork, let attribution = artist.artworkAttribution {
                 let label = String(localized: "artist_artwork.wikimedia.credit", defaultValue: "Image attribution")
-                Button {
+                HeaderIconButton(
+                    colorScheme: colorScheme,
+                    buttonHeight: buttonHeight,
+                    symbolName: "info.circle"
+                ) {
                     isShowingArtworkAttribution.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
                 }
-                .buttonStyle(AppPanelButtonStyle())
                 .accessibilityLabel(Text(label))
                 .help(label)
                 .popover(isPresented: $isShowingArtworkAttribution, arrowEdge: .bottom) {
@@ -619,8 +620,8 @@ struct LibraryDetailHeaderView: View {
     }
 
     private var editButton: some View {
-        HeaderEditButton(
-            isEditing: isEditing,
+        HeaderIconButton(
+            showsConfirmation: isEditing,
             colorScheme: colorScheme,
             buttonHeight: buttonHeight,
             symbolName: "pencil"
@@ -2158,23 +2159,23 @@ private struct HeaderPlayButton: View {
     }
 }
 
-private struct HeaderEditButton: View {
+private struct HeaderIconButton: View {
     @Environment(\.libraryPresentedAccentColor) private var presentedAccentColor
 
-    let isEditing: Bool
+    var showsConfirmation = false
     let colorScheme: ColorScheme
     let buttonHeight: CGFloat
     let symbolName: String
     let action: () -> Void
 
     var body: some View {
-        let _ = LyricsRuntimeProfile.markBody("HeaderEditButton.body")
-        let _ = TintTimelineProbe.noteHeaderConsumer("HeaderEditButton")
+        let _ = LyricsRuntimeProfile.markBody("HeaderIconButton.body")
+        let _ = TintTimelineProbe.noteHeaderConsumer("HeaderIconButton")
         Button(action: action) {
-            Image(systemName: isEditing ? "checkmark" : symbolName)
+            Image(systemName: showsConfirmation ? "checkmark" : symbolName)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(
-                    isEditing
+                    showsConfirmation
                         ? .white
                         : presentedAccentColor.opacity(colorScheme == .dark ? 0.96 : 0.88)
                 )
@@ -2183,7 +2184,7 @@ private struct HeaderEditButton: View {
         }
         .buttonStyle(.plain)
         .background {
-            if isEditing {
+            if showsConfirmation {
                 Circle()
                     .fill(presentedAccentColor)
             }
