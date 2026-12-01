@@ -7,6 +7,20 @@
 
 import AppKit
 
+private final class ToolbarSearchField: NSSearchField {
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let responder = window?.firstResponder,
+              responder === self || responder === currentEditor() else { return }
+
+        let surface = bounds.insetBy(dx: 1, dy: 1)
+        let radius = surface.height / 2
+        let opacity: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 0.22 : 0.11
+        NSColor.labelColor.withAlphaComponent(opacity).setFill()
+        NSBezierPath(roundedRect: surface, xRadius: radius, yRadius: radius).fill()
+    }
+}
+
 @MainActor
 protocol AppKitMainToolbarSearchBridgeDelegate: AnyObject {
     func toolbarSearchBridge(
@@ -67,7 +81,7 @@ final class AppKitMainToolbarSearchBridge: NSObject, NSSearchFieldDelegate {
         container.setContentHuggingPriority(.required, for: .horizontal)
         container.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let field = NSSearchField(frame: .zero)
+        let field = ToolbarSearchField(frame: .zero)
         field.translatesAutoresizingMaskIntoConstraints = false
         field.placeholderString = "在播放列表中搜索"
         field.sendsSearchStringImmediately = true
@@ -108,6 +122,8 @@ final class AppKitMainToolbarSearchBridge: NSObject, NSSearchFieldDelegate {
 
         if let itemView = item.view,
            let field = firstSubview(in: itemView, matching: { $0 is NSSearchField }) as? NSSearchField {
+            field.focusRingType = .none
+            field.cell?.focusRingType = .none
             field.tag = generation
             field.target = self
             field.action = #selector(handleSearchChange(_:))
@@ -229,7 +245,13 @@ final class AppKitMainToolbarSearchBridge: NSObject, NSSearchFieldDelegate {
 
     func controlTextDidBeginEditing(_ obj: Notification) {
         guard let field = obj.object as? NSSearchField, field === searchField else { return }
+        field.needsDisplay = true
         delegate?.toolbarSearchBridgeDidBeginEditing(self, generation: field.tag)
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard let field = obj.object as? NSSearchField, field === searchField else { return }
+        field.needsDisplay = true
     }
 
     @objc
