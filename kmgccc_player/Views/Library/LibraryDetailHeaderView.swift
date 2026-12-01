@@ -1013,14 +1013,8 @@ struct ArtistInfoEditSheet: View {
     @State private var genreTagsText = ""
     @State private var region = ""
     @State private var foreignName = ""
-    @State private var qqMusicSingerMid = ""
-    @State private var metadataSource = ""
-    @State private var metadataFetchedAt: Date?
-    @State private var metadataConfidence: Double?
     @State private var artworkData: Data?
     @State private var isImportingArtwork = false
-    @State private var isMetadataLookupInFlight = false
-    @State private var metadataMessage: String?
     @State private var isArtworkLookupInFlight = false
     @State private var isArtworkGenerationInFlight = false
     @State private var artworkMessage: String?
@@ -1031,11 +1025,11 @@ struct ArtistInfoEditSheet: View {
     @State private var wikimediaFilename: String?
     @State private var wikimediaSearchTask: Task<Void, Never>?
     @State private var wikimediaMessage: String?
-    @State private var wikidataCandidates: [WikidataArtistMetadataCandidate] = []
-    @State private var selectedWikidataCandidate: WikidataArtistMetadataCandidate?
-    @State private var wikidataSearchTask: Task<Void, Never>?
-    @State private var wikidataMessage: String?
-    @State private var editedWikidataFields: Set<String> = []
+    @State private var metadataSearch: ArtistMetadataMatchSearch?
+    @State private var metadataSearchTask: Task<Void, Never>?
+    @State private var metadataSearchID: UUID?
+    @State private var selectedMetadataMatchIDs: [ArtistMetadataMatchSource: String] = [:]
+    @State private var editedMetadataFields: Set<String> = []
     @State private var isSaving = false
     @State private var artistSaveFailure: String?
     @State private var selectedTab: EntityEditorTab = .artworkAndBasics
@@ -1087,25 +1081,19 @@ struct ArtistInfoEditSheet: View {
                 SettingsSection("基础信息") {
                     labeledField("艺人名称", prompt: "艺人名称", text: $displayName)
                 }
-                labeledEditor("介绍", prompt: "添加艺人介绍…", text: $description)
+                labeledEditor("介绍", prompt: "添加艺人介绍…", text: artistMetadataField($description, named: "description"))
             case .details:
-                metadataLookupButton(
-                    isLoading: isMetadataLookupInFlight, message: metadataMessage,
-                    info: "联网查找这位艺人，补全介绍、标签与地区。"
-                ) {
-                    fetchMetadata()
-                }
-
-                WikidataArtistMetadataSection(
-                    isSearching: wikidataSearchTask != nil,
-                    message: wikidataMessage,
-                    candidates: wikidataCandidates,
-                    selectedID: selectedWikidataCandidate?.id,
-                    canSearch: canSearchWikidata,
+                ArtistMetadataMatchingSection(
+                    results: metadataSearch,
+                    selectedIDs: selectedMetadataMatchIDs,
+                    canSearch: canSearchMetadata,
                     original: entry,
                     draft: currentDraft(),
-                    search: searchWikidataMetadata,
-                    select: { selectedWikidataCandidate = $0 }
+                    search: searchArtistMetadata,
+                    select: { candidate in
+                        selectedMetadataMatchIDs[candidate.source] =
+                            selectedMetadataMatchIDs[candidate.source] == candidate.id ? nil : candidate.id
+                    }
                 )
 
                 SettingsSection("详细信息") {
@@ -1117,10 +1105,10 @@ struct ArtistInfoEditSheet: View {
                 }
 
                 readonlyMetadataBlock(rows: [
-                    ("QQ 音乐 Singer MID", qqMusicSingerMid),
-                    ("来源", metadataSource),
-                    ("获取时间", metadataFetchedAt.map(formatMetadataDate) ?? ""),
-                    ("置信度", metadataConfidence.map { String(format: "%.2f", $0) } ?? ""),
+                    ("QQ 音乐 Singer MID", entry.qqMusicSingerMid ?? ""),
+                    ("来源", entry.metadataSource ?? ""),
+                    ("获取时间", entry.metadataFetchedAt.map(formatMetadataDate) ?? ""),
+                    ("置信度", entry.metadataConfidence.map { String(format: "%.2f", $0) } ?? ""),
                 ])
             }
         }
@@ -1128,9 +1116,12 @@ struct ArtistInfoEditSheet: View {
         .onAppear(perform: load)
         .onDisappear {
             wikimediaSearchTask?.cancel()
-            wikidataSearchTask?.cancel()
+            clearMetadataSearch()
         }
-        .onChange(of: displayName) { _, _ in clearArtistSearches() }
+        .onChange(of: displayName) { _, _ in
+            clearArtistSearches()
+            clearMetadataSearch()
+        }
         .onChange(of: foreignName) { _, _ in clearArtistSearches() }
         .fileImporter(
             isPresented: $isImportingArtwork,
@@ -1147,14 +1138,10 @@ struct ArtistInfoEditSheet: View {
             || parsedGenreTags(from: genreTagsText) != entry.genreTags
             || region.trimmingCharacters(in: .whitespacesAndNewlines) != entry.region
             || foreignName.trimmingCharacters(in: .whitespacesAndNewlines) != entry.foreignName
-            || optionalTrimmed(qqMusicSingerMid) != entry.qqMusicSingerMid
-            || optionalTrimmed(metadataSource) != entry.metadataSource
-            || metadataFetchedAt != entry.metadataFetchedAt
-            || metadataConfidence != entry.metadataConfidence
             || artworkData != entry.artworkData
             || wikimediaFilename != nil
-            || wikidataFields != nil
-            || !explicitWikidataClears.isEmpty
+            || selectedMetadataMatches != nil
+            || !explicitMetadataClears.isEmpty
     }
 
     private func load() {
@@ -1163,10 +1150,6 @@ struct ArtistInfoEditSheet: View {
         genreTagsText = entry.genreTags.joined(separator: ", ")
         region = entry.region
         foreignName = entry.foreignName
-        qqMusicSingerMid = entry.qqMusicSingerMid ?? ""
-        metadataSource = entry.metadataSource ?? ""
-        metadataFetchedAt = entry.metadataFetchedAt
-        metadataConfidence = entry.metadataConfidence
         artworkData = entry.artworkData
     }
 
@@ -1180,12 +1163,8 @@ struct ArtistInfoEditSheet: View {
         draft.genreTags = parsedGenreTags(from: genreTagsText)
         draft.region = region.trimmingCharacters(in: .whitespacesAndNewlines)
         draft.foreignName = foreignName.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft.qqMusicSingerMid = optionalTrimmed(qqMusicSingerMid)
-        draft.metadataSource = optionalTrimmed(metadataSource)
-        draft.metadataFetchedAt = metadataFetchedAt
-        draft.metadataConfidence = metadataConfidence
         draft.artworkData = artworkData
-        draft.manuallyEditedFields.formUnion(explicitWikidataClears)
+        draft.manuallyEditedFields.formUnion(explicitMetadataClears)
         if let selectedWikimediaPortrait, let wikimediaFilename {
             draft.artworkFileName = wikimediaFilename
             draft.artworkFileURL = nil
@@ -1197,33 +1176,6 @@ struct ArtistInfoEditSheet: View {
             draft.artworkAttribution = nil
         }
         return draft
-    }
-
-    private func fetchMetadata() {
-        isMetadataLookupInFlight = true
-        metadataMessage = nil
-        Task {
-            let draft = currentDraft()
-            let updated = await libraryVM.fetchMissingArtistMetadataDraft(draft)
-            await MainActor.run {
-                isMetadataLookupInFlight = false
-                guard let updated else {
-                    metadataMessage = hasRecordedMetadataSource
-                        ? "QQMusic 未返回介绍/标签等字段"
-                        : "没有可补全字段"
-                    return
-                }
-                description = updated.description
-                genreTagsText = updated.genreTags.joined(separator: ", ")
-                region = updated.region
-                foreignName = updated.foreignName
-                qqMusicSingerMid = updated.qqMusicSingerMid ?? ""
-                metadataSource = updated.metadataSource ?? ""
-                metadataFetchedAt = updated.metadataFetchedAt
-                metadataConfidence = updated.metadataConfidence
-                metadataMessage = "已补全缺失字段"
-            }
-        }
     }
 
     private func searchArtwork() {
@@ -1280,68 +1232,70 @@ struct ArtistInfoEditSheet: View {
         wikimediaMessage = nil
         selectedWikimediaPortrait = nil
         wikimediaFilename = nil
-        wikidataSearchTask?.cancel()
-        wikidataCandidates = []
-        selectedWikidataCandidate = nil
-        wikidataMessage = nil
     }
 
-    private var wikidataFields: WikidataArtistFields? {
-        guard canSearchWikidata,
-              let fields = selectedWikidataCandidate?.fields.missing(in: entry).missing(in: currentDraft()),
-              !fields.isEmpty else { return nil }
-        return fields
+    private func clearMetadataSearch() {
+        metadataSearchTask?.cancel()
+        metadataSearchTask = nil
+        metadataSearchID = nil
+        metadataSearch = nil
+        selectedMetadataMatchIDs.removeAll()
     }
 
-    private var canSearchWikidata: Bool {
-        LibraryNormalization.normalizeArtist(currentDraft().displayName) == entry.canonicalName
+    private var selectedMetadataMatches: ArtistMetadataMatchSelection? {
+        guard canSearchMetadata,
+              let matches = metadataSearch?.selection(ids: selectedMetadataMatchIDs),
+              matches.hasMissingFields(original: entry, draft: currentDraft()) else { return nil }
+        return matches
     }
 
-    private var explicitWikidataClears: Set<String> {
+    private var canSearchMetadata: Bool {
+        LibraryNormalization.normalizeArtist(displayName) == entry.canonicalName
+    }
+
+    private var explicitMetadataClears: Set<String> {
         let emptyFields = [
             "genreTags": parsedGenreTags(from: genreTagsText).isEmpty,
             "region": optionalTrimmed(region) == nil,
-            "foreignName": optionalTrimmed(foreignName) == nil
+            "foreignName": optionalTrimmed(foreignName) == nil,
+            "description": optionalTrimmed(description) == nil
         ]
-        return editedWikidataFields.filter { emptyFields[$0] == true }
+        return editedMetadataFields.filter { emptyFields[$0] == true }
     }
 
     private func artistMetadataField(_ value: Binding<String>, named field: String) -> Binding<String> {
         Binding(get: { value.wrappedValue }, set: {
-            editedWikidataFields.insert(field)
+            editedMetadataFields.insert(field)
             value.wrappedValue = $0
         })
     }
 
-    private func searchWikidataMetadata() {
-        guard wikidataSearchTask == nil, canSearchWikidata else { return }
+    private func searchArtistMetadata() {
+        guard metadataSearchTask == nil, canSearchMetadata else { return }
         let draft = currentDraft()
+        let name = draft.displayName
+        let alternateName = draft.foreignName
+        let singerMID = draft.qqMusicSingerMid
         let language = Bundle.main.preferredLocalizations.first ?? "en"
-        wikidataCandidates = []
-        selectedWikidataCandidate = nil
-        wikidataMessage = nil
-        wikidataSearchTask = Task {
-            defer { wikidataSearchTask = nil }
-            do {
-                wikidataCandidates = try await WikidataArtistMetadataService.shared.search(
-                    name: draft.displayName, alternateName: draft.foreignName, language: language
-                )
-                if Task.isCancelled {
-                    wikidataCandidates = []
-                } else if wikidataCandidates.isEmpty {
-                    wikidataMessage = String(
-                        localized: "artist_metadata.wikidata.empty",
-                        defaultValue: "No matching Wikidata artist with usable information."
-                    )
+        let searchID = UUID()
+        let library = libraryVM
+        metadataSearchID = searchID
+        metadataSearch = ArtistMetadataMatchSearch()
+        selectedMetadataMatchIDs.removeAll()
+        metadataSearchTask = Task {
+            await ArtistMetadataMatchSearch.find(
+                qqMusic: { try await library.searchQQArtistMetadata(name: name, singerMID: singerMID) },
+                wikidata: {
+                    try await WikidataArtistMetadataService.shared.search(
+                        name: name, alternateName: alternateName, language: language
+                    ).map(ArtistMetadataMatchCandidate.init(wikidata:))
                 }
-            } catch {
-                if !Task.isCancelled {
-                    wikidataMessage = String(
-                        localized: "artist_metadata.wikidata.failed",
-                        defaultValue: "Wikidata search failed. Try again later."
-                    )
-                }
+            ) { source, outcome in
+                guard metadataSearchID == searchID else { return }
+                metadataSearch?.outcomes[source] = outcome
             }
+            guard metadataSearchID == searchID else { return }
+            metadataSearchTask = nil
         }
     }
 
@@ -1377,25 +1331,18 @@ struct ArtistInfoEditSheet: View {
         }
     }
 
-    private var hasRecordedMetadataSource: Bool {
-        !qqMusicSingerMid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !metadataSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || metadataFetchedAt != nil
-            || metadataConfidence != nil
-    }
-
     private func save() {
         guard !isSaving else { return }
         let updated = currentDraft()
-        let fieldsToFill = wikidataFields
-        let explicitClears = explicitWikidataClears
+        let matches = selectedMetadataMatches
+        let explicitClears = explicitMetadataClears
         isSaving = true
         artistSaveFailure = nil
         Task {
             defer { isSaving = false }
             guard await libraryVM.saveArtistEdits(
-                original: entry, updated: updated, wikidataFields: fieldsToFill,
-                explicitWikidataClears: explicitClears
+                original: entry, updated: updated, metadataMatches: matches,
+                explicitMetadataClears: explicitClears
             ) else {
                 artistSaveFailure = String(
                     localized: "artist_artwork.wikimedia.save_failed",

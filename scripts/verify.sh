@@ -236,6 +236,7 @@ WIKIDATA_METADATA_EXECUTABLE="$WORK_DIR/wikidata-artist-metadata-regression"
 run_step "Wikidata artist metadata regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
     "$ROOT/kmgccc_player/Models/ArtistEntry.swift" \
+    "$ROOT/kmgccc_player/Models/ArtistMetadataMatch.swift" \
     "$ROOT/kmgccc_player/Services/Cover/WikimediaArtistArtworkService.swift" \
     "$ROOT/kmgccc_player/Services/Cover/WikidataArtistMetadataService.swift" \
     "$ROOT/Tests/WikidataArtistMetadataRegressionTests.swift" \

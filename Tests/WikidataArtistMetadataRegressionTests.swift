@@ -111,6 +111,100 @@ private struct WikidataArtistMetadataRegressionTests {
             name: "Localized alias", alternateName: "", language: "zh-Hans", exactOnly: true
         )
         try check(localizedMatches.map(\.id) == ["Q5"], "Retry exact-name matching with the interface language")
+        try await checkUnifiedSearch(group: group, soloist: soloist)
         print("Wikidata artist metadata regression passed")
+    }
+
+    private static func checkUnifiedSearch(
+        group: WikidataArtistMetadataCandidate, soloist: WikidataArtistMetadataCandidate
+    ) async throws {
+        let wikidata = ArtistMetadataMatchCandidate(wikidata: group)
+        let secondArtist = ArtistMetadataMatchCandidate(wikidata: soloist)
+        let qqMusic = ArtistMetadataMatchCandidate(
+            source: .qqMusic, sourceID: "abc", name: "同名", identityNote: nil, sourceURL: nil,
+            fields: WikidataArtistFields(foreignName: "QQ Name", genres: ["Mandopop"], region: nil),
+            biography: "QQ artist biography",
+            singerMID: "abc", fetchedAt: Date(), confidence: 0.95
+        )
+        try check(ArtistMetadataMatchSearch().isLoading, "A fresh lookup starts with both providers pending")
+        let bestie = ArtistMetadataMatchCandidate(wikidata: WikidataArtistMetadataCandidate(
+            id: "bestie-fixture", name: "BESTie", description: "South Korean girl group",
+            fields: WikidataArtistFields(foreignName: "베스티", genres: ["K-pop"], region: "South Korea")
+        ))
+        var oneProvider = ArtistMetadataMatchSearch()
+        await ArtistMetadataMatchSearch.find(qqMusic: { [] }, wikidata: { [bestie] }) { source, outcome in
+            oneProvider.outcomes[source] = outcome
+        }
+        try check(oneProvider.outcomes[.qqMusic]?.isFailed == false && oneProvider.candidates.map(\.id) == [bestie.id],
+                  "An empty QQ Music lookup must leave the Wikidata-only match usable")
+
+        var partial = ArtistMetadataMatchSearch()
+        await ArtistMetadataMatchSearch.find(
+            qqMusic: { throw RegressionFailure(message: "QQ unavailable") },
+            wikidata: { [wikidata, secondArtist] }
+        ) { source, outcome in
+            partial.outcomes[source] = outcome
+        }
+        try check(partial.outcomes[.qqMusic]?.isFailed == true && !partial.isLoading,
+                  "The failed provider must leave the completed provider usable")
+        try check(partial.candidates.map(\.id) == [wikidata.id, secondArtist.id],
+                  "Ambiguous artists must remain separate and available for confirmation")
+        try check(partial.selectedCandidate(id: nil) == nil, "Ambiguous candidates must not auto-select")
+        try check(partial.selectedCandidate(id: secondArtist.id)?.sourceID == soloist.id,
+                  "Selection must use the provider identity")
+
+        var both = ArtistMetadataMatchSearch()
+        await ArtistMetadataMatchSearch.find(
+            qqMusic: { [qqMusic] }, wikidata: { [wikidata] }
+        ) { source, outcome in
+            both.outcomes[source] = outcome
+        }
+        let now = Date()
+        let empty = ArtistEntry(
+            id: UUID(), canonicalName: "同名", displayName: "同名",
+            createdAt: now, updatedAt: now, trackCount: 1, albumCount: 1, totalDuration: 0, isOrphaned: false
+        )
+        let fromQQ = both.selection(ids: [.qqMusic: qqMusic.id]).applying(to: empty, basedOn: empty, latest: empty)
+        let fromWiki = both.selection(ids: [.wikidata: wikidata.id]).applying(to: empty, basedOn: empty, latest: empty)
+        try check(fromQQ.genreTags == ["Mandopop"] && fromQQ.qqMusicSingerMid == "abc" && fromQQ.description == "QQ artist biography",
+                  "QQ Music selection must use its overlapping suggestion")
+        try check(fromWiki.genreTags == ["摇滚"] && fromWiki.qqMusicSingerMid == nil && fromWiki.description.isEmpty,
+                  "Wikidata selection must use its own suggestion without applying QQ Music fields")
+        let bothSelected = both.selection(ids: [.wikidata: wikidata.id, .qqMusic: qqMusic.id])
+        let combined = bothSelected.applying(to: empty, basedOn: empty, latest: empty)
+        try check(combined.genreTags == ["摇滚"] && combined.region == "日本"
+            && combined.foreignName == "Group Name" && combined.description == "QQ artist biography"
+            && combined.qqMusicSingerMid == "abc" && combined.metadataSource == "qqmusic",
+            "Wikidata must win overlapping fields while QQ contributes biography and MID")
+        let regionOnly = ArtistMetadataMatchCandidate(wikidata: WikidataArtistMetadataCandidate(
+            id: "region-only", name: "同名", description: nil,
+            fields: WikidataArtistFields(foreignName: nil, genres: [], region: "Japan")
+        ))
+        let withFallback = ArtistMetadataMatchSelection(qqMusic: qqMusic, wikidata: regionOnly)
+            .applying(to: empty, basedOn: empty, latest: empty)
+        try check(withFallback.genreTags == ["Mandopop"] && withFallback.foreignName == "QQ Name" && withFallback.region == "Japan",
+                  "QQ Music must fill shared-field gaps left by the Wikidata candidate")
+
+        var draft = empty
+        draft.region = "My region"
+        draft.manuallyEditedFields.insert("foreignName")
+        var latest = empty
+        latest.genreTags = ["Concurrent genre"]
+        latest.foreignName = "Concurrent name"
+        latest.description = "Concurrent biography"
+        latest.qqMusicSingerMid = "newerMID"
+        latest.metadataSource = "manual"
+        let saved = bothSelected.applying(to: draft, basedOn: empty, latest: latest, explicitClears: ["foreignName"])
+        try check(saved.genreTags == latest.genreTags && saved.foreignName.isEmpty && saved.region == draft.region
+            && saved.qqMusicSingerMid == latest.qqMusicSingerMid && saved.metadataSource == latest.metadataSource
+            && saved.description == latest.description,
+            "Preserve manual edits, explicit clears and concurrent changes")
+        let clearedBio = bothSelected.applying(to: empty, basedOn: empty, latest: latest, explicitClears: ["description"])
+        try check(clearedBio.description.isEmpty && clearedBio.manuallyEditedFields.contains("description"),
+                  "A deliberate biography clear wins over both the provider and a concurrent value")
+        var manualBio = empty
+        manualBio.description = "My biography"
+        let editedBio = bothSelected.applying(to: manualBio, basedOn: empty, latest: empty)
+        try check(editedBio.description == "My biography", "A typed biography must win over the QQ suggestion")
     }
 }

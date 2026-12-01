@@ -3361,34 +3361,28 @@ final class LibraryViewModel {
         }
     }
 
-    func fetchMissingArtistMetadataDraft(
-        _ entry: ArtistEntry,
-        minimumConfidence: Double = 0.70
-    ) async -> ArtistEntry? {
-        guard !LibraryNormalization.isUnknownArtist(entry.displayName) else {
-            return nil
-        }
+    func searchQQArtistMetadata(name: String, singerMID: String?) async throws -> [ArtistMetadataMatchCandidate] {
+        guard !LibraryNormalization.isUnknownArtist(name) else { return [] }
         do {
             let detail = try await metadataDetailCoordinator.fetchArtistDetail(
-                name: entry.displayName,
-                singerMid: entry.qqMusicSingerMid
+                name: name,
+                singerMid: singerMID
             )
-            let result = metadataDetailCoordinator.applyMissingFields(
-                detail,
-                to: entry,
-                minimumConfidence: minimumConfidence
-            )
-            Log.info(
-                "[MetadataDetail] artist draft \(result.changed ? "applied" : "skipped") artist=\(entry.displayName) confidence=\(String(format: "%.2f", detail.confidence))",
-                category: .library
-            )
-            return result.changed ? result.value : nil
-        } catch {
-            Log.warning(
-                "[MetadataDetail] artist draft failed artist=\(entry.displayName) reason=\(error)",
-                category: .library
-            )
-            return nil
+            guard detail.confidence >= 0.70, let matchedMID = detail.qqMusicSingerMid,
+                  singerMID == nil || singerMID == matchedMID else { return [] }
+            return [ArtistMetadataMatchCandidate(
+                source: .qqMusic, sourceID: matchedMID, name: detail.artistName ?? name,
+                identityNote: nil, sourceURL: nil,
+                fields: WikidataArtistFields(
+                    foreignName: detail.foreignName, genres: detail.genreTags, region: detail.region
+                ),
+                biography: detail.description,
+                singerMID: matchedMID, fetchedAt: detail.fetchedAt ?? Date(), confidence: detail.confidence
+            )]
+        } catch MetadataDetailError.noResults {
+            return []
+        } catch QQMusicHelperError.requestFailed("ValueError: singerMid or name is required") where singerMID == nil {
+            return []
         }
     }
 
@@ -3499,13 +3493,13 @@ final class LibraryViewModel {
     func saveArtistEdits(
         original: ArtistEntry,
         updated: ArtistEntry,
-        wikidataFields: WikidataArtistFields? = nil,
-        explicitWikidataClears: Set<String> = []
+        metadataMatches: ArtistMetadataMatchSelection? = nil,
+        explicitMetadataClears: Set<String> = []
     ) async -> Bool {
         await performOwnedLibraryMutation(rejectingWith: false) {
             try await self.saveArtistEditsWithoutOwnership(
-                original: original, updated: updated, wikidataFields: wikidataFields,
-                explicitWikidataClears: explicitWikidataClears
+                original: original, updated: updated, metadataMatches: metadataMatches,
+                explicitMetadataClears: explicitMetadataClears
             )
         }
     }
@@ -3513,47 +3507,39 @@ final class LibraryViewModel {
     private func saveArtistEditsWithoutOwnership(
         original: ArtistEntry,
         updated: ArtistEntry,
-        wikidataFields: WikidataArtistFields?,
-        explicitWikidataClears: Set<String>
+        metadataMatches: ArtistMetadataMatchSelection?,
+        explicitMetadataClears: Set<String>
     ) async throws -> Bool {
         let trimmedName = updated.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return false }
 
-        let usesLatestMetadata = wikidataFields != nil || !explicitWikidataClears.isEmpty
-        let latest: ArtistEntry?
-        if usesLatestMetadata {
-            let entries = await repository.fetchArtistEntries()
-            latest = entries.first {
-                $0.id == original.id && $0.canonicalName == original.canonicalName
-            }
-            guard latest != nil else { return false }
-            if wikidataFields != nil, LibraryNormalization.normalizeArtist(trimmedName) != original.canonicalName { return false }
-        } else {
-            latest = artistEntries.first { $0.id == original.id }
+        let entries = await repository.fetchArtistEntries()
+        guard let latest = entries.first(where: {
+            $0.id == original.id && $0.canonicalName == original.canonicalName
+        }) else { return false }
+        if metadataMatches?.isEmpty == false, LibraryNormalization.normalizeArtist(trimmedName) != original.canonicalName {
+            return false
         }
 
         var persisted = updated
         let artworkChanged = updated.artworkFileName != original.artworkFileName
             || updated.artworkData != original.artworkData
             || updated.artworkAttribution != original.artworkAttribution
-        if !artworkChanged, let latest {
+        if !artworkChanged {
             persisted.artworkFileName = latest.artworkFileName
             persisted.artworkFileURL = latest.artworkFileURL
             persisted.artworkData = latest.artworkData
             persisted.artworkAttribution = latest.artworkAttribution
         }
         persisted.displayName = trimmedName
-        persisted.canonicalName = LibraryNormalization.normalizeArtist(trimmedName)
         persisted.recordManualMetadataEdits(since: original)
-        if usesLatestMetadata, let latest {
-            persisted = (wikidataFields ?? .empty).applying(
-                to: persisted, basedOn: original, latest: latest, explicitClears: explicitWikidataClears
-            )
-        }
+        persisted = (metadataMatches ?? ArtistMetadataMatchSelection(qqMusic: nil, wikidata: nil)).applying(
+            to: persisted, basedOn: original, latest: latest, explicitClears: explicitMetadataClears
+        )
+        persisted.canonicalName = LibraryNormalization.normalizeArtist(persisted.displayName)
         persisted.updatedAt = Date()
 
-        let repositoryOriginal = usesLatestMetadata ? (latest ?? original) : original
-        try await repository.applyArtistEdits(original: repositoryOriginal, updated: persisted)
+        try await repository.applyArtistEdits(original: latest, updated: persisted)
         currentSelection = .artist(persisted.canonicalName)
         await invalidateDetailSelectionCachesIfNeeded(
             selectionIdentities: selectionIdentityVariants(
