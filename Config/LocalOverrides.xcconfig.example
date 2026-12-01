@@ -8,11 +8,22 @@ BUILD_EXTENSION_HOOK =
 // Unoptimized Debug for step-through debugging; DSP playback will stutter.
 // SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
 
-// To create an isolated test-channel build, uncomment this complete block and
-// supply the matching test Sparkle Ed25519 public key. Never reuse production's key.
+// Once the fork publishes a signed appcast and packages to its GitHub Releases,
+// configure the feed and matching Sparkle Ed25519 public key. Publish only
+// full packages with inline notes (`generate_appcast --maximum-deltas 0 --embed-release-notes`).
+// UPDATE_PRIMARY_FEED_URL = https:/$()/github.com/kains2866/Muci/releases/latest/download/appcast.xml
+// PRODUCTION_UPDATE_PUBLIC_ED_KEY = REPLACE_WITH_FORK_SPARKLE_PUBLIC_KEY
+
+// To create an isolated test-channel build before production is configured,
+// run `generate_keys --account muci-fork-test` and set the base64 public key below.
+// Keep the private key in the signing environment. Use the same `--account`
+// with `generate_appcast --channel test`, publish the signed feed and packages
+// to the fork's `test` release, and use its asset URLs in the feed.
+// The test key must differ from any production key.
+// The test fallback URL is optional.
 // UPDATE_RELEASE_CHANNEL = test
-// TEST_UPDATE_PRIMARY_FEED_URL = https:/$()/player.kmgccc.cn/api/v1/updates/test/appcast.xml
-// TEST_UPDATE_FALLBACK_FEED_URL = https:/$()/kmgcc.github.io/Muci/test/appcast.xml
+// TEST_UPDATE_PRIMARY_FEED_URL = https:/$()/github.com/kains2866/Muci/releases/download/test/appcast.xml
+// TEST_UPDATE_FALLBACK_FEED_URL = https:/$()/github.com/kains2866/Muci/releases/download/test/fallback-appcast.xml
 // TEST_UPDATE_PUBLIC_ED_KEY = REPLACE_WITH_TEST_SPARKLE_PUBLIC_KEY
 // UPDATE_PRIMARY_FEED_URL = $(TEST_UPDATE_PRIMARY_FEED_URL)
 // UPDATE_FALLBACK_FEED_URL = $(TEST_UPDATE_FALLBACK_FEED_URL)

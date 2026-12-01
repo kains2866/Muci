@@ -32,7 +32,7 @@ nonisolated struct WikimediaArtistArtworkService: Sendable {
 
     static let shared = Self { url, limit in
         var request = URLRequest(url: url, timeoutInterval: 6)
-        request.setValue("Muci/1.0 (https://github.com/kmgcc/Muci)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Muci/1.0 (https://github.com/kains2866/Muci)", forHTTPHeaderField: "User-Agent")
         let (bytes, response) = try await session.bytes(for: request, delegate: WikimediaRedirectPolicy())
         guard let http = response as? HTTPURLResponse,
               (200...299).contains(http.statusCode),

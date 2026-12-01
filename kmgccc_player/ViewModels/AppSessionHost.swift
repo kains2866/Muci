@@ -1559,7 +1559,9 @@ final class AppSessionHost: ObservableObject {
         if activeLibraryBinding.activeSession != nil { libraryStartupFailureMessage = nil }
 
 #if DEBUG
-        DebugCrashTrigger.scheduleIfRequested()
+        if CrashReportPreferences.isReporterEnabled {
+            DebugCrashTrigger.scheduleIfRequested()
+        }
 #endif
         hasCompletedInitialSetup = true
         showPreservedRelocationCopiesIfNeeded()
@@ -1925,6 +1927,10 @@ final class AppSessionHost: ObservableObject {
     /// Crash import and signed delivery do not depend on a readable library or
     /// hold the main window behind a network registration attempt.
     private func startLaunchDiagnosticsIfNeeded() {
+        guard CrashReportPreferences.isReporterEnabled else {
+            hasPreparedLaunchDiagnostics = true
+            return
+        }
         guard launchDiagnosticsTask == nil, !hasPreparedLaunchDiagnostics else { return }
         launchDiagnosticsTask = Task { @MainActor [weak self] in
             let installID = await TelemetryService.shared.prepareAnonymousInstallIDForSignedUpload()
@@ -2226,7 +2232,9 @@ final class AppSessionHost: ObservableObject {
         session.startStorageMaintenance(scheduler: backgroundWorkScheduler)
         await bindReferencedScanStatePush(for: session)
         bindLibraryTaskStatePush(for: session)
-        CrashReportService.shared.bindLibraryRoot(session.context.rootURL)
+        if CrashReportPreferences.isReporterEnabled {
+            CrashReportService.shared.bindLibraryRoot(session.context.rootURL)
+        }
 
         let libraryVM = session.libraryViewModel
         let playerVM = session.playerViewModel
@@ -2434,7 +2442,9 @@ final class AppSessionHost: ObservableObject {
         AppKitMainSplitWindowController.releaseActiveLibraryReferences()
         unbindLibraryTaskStatePush(of: activeLibraryBinding.activeSession)
         await unbindReferencedScanStatePush(of: activeLibraryBinding.releaseActiveSession())
-        CrashReportService.shared.bindLibraryRoot(nil)
+        if CrashReportPreferences.isReporterEnabled {
+            CrashReportService.shared.bindLibraryRoot(nil)
+        }
 
         libraryVM = nil
         playerVM = nil

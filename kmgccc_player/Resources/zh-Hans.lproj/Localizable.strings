@@ -127,6 +127,8 @@
 "settings.about.inspiration.design" = "设计灵感";
 "settings.about.source_code" = "源代码";
 "settings.about.source_code_desc" = "本程序为开源软件。此版本的完整相应源代码可在以下地址获得：";
+"settings.about.upstream_author" = "原作者 kmgcc（GitHub）";
+"settings.about.upstream_source" = "Muci 上游源代码";
 "settings.about.license" = "根据 GNU Affero General Public License v3.0 (AGPL-3.0) 授权。";
 "settings.about.copyright" = "© 2026 kmg. 版权所有。";
 
@@ -294,6 +296,9 @@
 "menu.help_center" = "帮助中心";
 "menu.submit_feedback" = "提交反馈";
 "menu.github" = "GitHub";
+"update.check" = "检查更新…";
+"update.fork_releases" = "查看本项目的发布版本";
+"update.unavailable_release" = "此更新未提供本项目发布的安装包。";
 
 // MARK: - Fullscreen
 "fullscreen.exit" = "退出全屏";

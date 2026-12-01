@@ -37,13 +37,7 @@ final class CrashReportService: ObservableObject {
     }
 
     func start(anonymousInstallID: String) async {
-        guard TelemetryService.isReportingAllowed else {
-            Log.info(
-                "[CrashReporting] delivery disabled for Debug/developer-marker build",
-                category: .telemetry
-            )
-            return
-        }
+        guard CrashReportPreferences.isReporterEnabled, TelemetryService.isReportingAllowed else { return }
         guard !hasStarted else { return }
         hasStarted = true
         installActivationObserverIfNeeded()

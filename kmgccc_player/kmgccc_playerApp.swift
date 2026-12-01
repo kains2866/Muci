@@ -107,9 +107,10 @@ struct KmgcccPlayerApp: App {
             }
         }
         #endif
-        // Capture failures in preference migration and font registration too.
-        CrashReporterBootstrap.shared.enable()
-        CrashBreadcrumbRecorder.shared.record(.appLaunchStarted)
+        if CrashReportPreferences.isReporterEnabled {
+            CrashReporterBootstrap.shared.enable()
+            CrashBreadcrumbRecorder.shared.record(.appLaunchStarted)
+        }
         UpdatePreferences.migrateIfNeeded()
 
         // Register the bundled Inter family before any settings preview or
@@ -340,22 +341,12 @@ struct KmgcccPlayerApp: App {
 
             // 4. 帮助菜单
             CommandGroup(replacing: .help) {
-                Button(NSLocalizedString("menu.help_center", comment: "Help Center")) {
-                    if let url = URL(string: "https://player.kmgccc.cn/help") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-
                 Button(NSLocalizedString("menu.submit_feedback", comment: "Submit Feedback")) {
-                    if let url = URL(string: "https://github.com/kmgcc/Muci/issues") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    NSWorkspace.shared.open(ForkProjectLinks.issues)
                 }
 
                 Button(NSLocalizedString("menu.github", comment: "GitHub")) {
-                    if let url = URL(string: "https://github.com/kmgcc/Muci") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    NSWorkspace.shared.open(ForkProjectLinks.repository)
                 }
             }
         }
@@ -385,7 +376,7 @@ private struct AppInfoCommands: Commands {
                 openWindow(id: "about")
             }
 
-            Button("检查更新…") {
+            Button(UpdateCoordinator.shared.isUpdateFeedConfigured ? "update.check" : "update.fork_releases") {
                 UpdateCoordinator.shared.checkManually()
             }
         }

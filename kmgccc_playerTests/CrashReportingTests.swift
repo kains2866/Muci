@@ -125,14 +125,15 @@ final class CrashReportDeliveryModelTests: XCTestCase {
         XCTAssertNil(legacyDecoded.sessionID)
     }
 
-    func testAutomaticUploadDefaultsToEnabledAndCanBeDisabled() {
+    func testAutomaticUploadStaysDisabledWithStoredOptIn() {
         let suiteName = "CrashReportPreferencesTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        XCTAssertTrue(CrashReportPreferences.automaticUploadEnabled(defaults: defaults))
-        defaults.set(false, forKey: CrashReportPreferences.automaticUploadKey)
         XCTAssertFalse(CrashReportPreferences.automaticUploadEnabled(defaults: defaults))
+        defaults.set(true, forKey: CrashReportPreferences.automaticUploadKey)
+        XCTAssertFalse(CrashReportPreferences.automaticUploadEnabled(defaults: defaults))
+        XCTAssertTrue(defaults.bool(forKey: CrashReportPreferences.automaticUploadKey))
     }
 
     func testRetryDelayIncreasesAndIsCapped() {

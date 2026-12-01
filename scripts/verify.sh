@@ -166,6 +166,15 @@ run_step "LRC regression" 180 \
     -o "$LRC_EXECUTABLE"
 run_step "LRC regression execution" 60 "$LRC_EXECUTABLE"
 
+FORK_DISTRIBUTION_EXECUTABLE="$WORK_DIR/fork-distribution-regression"
+run_step "Fork distribution regression" 120 \
+  xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
+    "$ROOT/kmgccc_player/Services/UpdateCheck/UpdatePolicy.swift" \
+    "$ROOT/kmgccc_player/Services/CrashReporting/CrashReportModels.swift" \
+    "$ROOT/Tests/ForkDistributionRegressionTests.swift" \
+    -o "$FORK_DISTRIBUTION_EXECUTABLE"
+run_step "Fork distribution regression execution" 60 "$FORK_DISTRIBUTION_EXECUTABLE"
+
 LIBRARY_COMPLETION_EXECUTABLE="$WORK_DIR/library-completion-selection-regression"
 run_step "Library completion selection regression" 180 \
   xcrun swiftc -swift-version 6 -parse-as-library \

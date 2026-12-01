@@ -10,6 +10,10 @@ final class CrashReporterBootstrap {
     private var isEnabled = false
 
     private init() {
+        guard CrashReportPreferences.isReporterEnabled else {
+            reporter = nil
+            return
+        }
         let configuration = PLCrashReporterConfig(
             signalHandlerType: .mach,
             symbolicationStrategy: []

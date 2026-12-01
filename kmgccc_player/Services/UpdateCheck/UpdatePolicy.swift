@@ -5,6 +5,32 @@
 
 import Foundation
 
+nonisolated enum ForkProjectLinks {
+    static let repository = URL(string: "https://github.com/kains2866/Muci")!
+    static let issues = repository.appendingPathComponent("issues")
+    static let releases = repository.appendingPathComponent("releases")
+
+    static func isFullUpdateAsset(_ url: URL?, isDelta: Bool) -> Bool {
+        !isDelta && url.map(isReleaseAsset) == true
+    }
+
+    static func isReleaseAsset(_ url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https", components.host?.lowercased() == repository.host,
+              components.user == nil, components.password == nil, components.port == nil,
+              components.query == nil, components.fragment == nil else { return false }
+
+        let path = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
+        let releasePath = releases.path.split(separator: "/", omittingEmptySubsequences: false)
+        guard path.count == releasePath.count + 3, path.starts(with: releasePath),
+              path.suffix(3).allSatisfy({
+                  $0 != "." && $0 != ".." && $0.range(of: #"^[a-zA-Z0-9._+-]+$"#, options: .regularExpression) != nil
+              }) else { return false }
+        return path[releasePath.count] == "download"
+            || (path[releasePath.count] == "latest" && path[releasePath.count + 1] == "download")
+    }
+}
+
 enum UpdateReleaseChannel: String, Equatable {
     case production
     case test
@@ -14,6 +40,7 @@ enum UpdateEnvironmentError: Error, Equatable {
     case unsupportedChannel(String)
     case missingValue(String)
     case invalidURL(String)
+    case invalidPublicKey(String)
     case invalidTestBundleIdentifier
     case invalidTestDisplayName
     case productionKeyReuse
@@ -33,7 +60,7 @@ struct UpdateEnvironment: Equatable {
 
     let releaseChannel: UpdateReleaseChannel
     let primaryFeedURL: URL
-    let fallbackFeedURL: URL
+    let fallbackFeedURL: URL?
     let publicKey: String
 
     var allowedSparkleChannels: Set<String> {
@@ -58,24 +85,24 @@ struct UpdateEnvironment: Equatable {
         let fallbackKey = releaseChannel == .test
             ? testFallbackFeedURLKey
             : fallbackFeedURLKey
-        let primaryFeedURL = try requiredHTTPSURL(primaryKey, info: info)
-        let fallbackFeedURL = try requiredHTTPSURL(fallbackKey, info: info)
+        let primaryFeedURL = try requiredFeedURL(primaryKey, info: info)
+        let fallbackFeedURL = try optionalFeedURL(fallbackKey, info: info)
         guard primaryFeedURL != fallbackFeedURL else {
             throw UpdateEnvironmentError.invalidURL(fallbackKey)
         }
 
-        let publicKey = try requiredString(
+        let publicKey = try requiredPublicKey(
             releaseChannel == .test ? testPublicKeyKey : publicKeyKey,
             info: info
         )
         if releaseChannel == .test {
-            guard try requiredHTTPSURL(primaryFeedURLKey, info: info) == primaryFeedURL,
-                  try requiredHTTPSURL(fallbackFeedURLKey, info: info) == fallbackFeedURL,
-                  try requiredString(publicKeyKey, info: info) == publicKey else {
+            guard try requiredFeedURL(primaryFeedURLKey, info: info) == primaryFeedURL,
+                  try optionalFeedURL(fallbackFeedURLKey, info: info) == fallbackFeedURL,
+                  try requiredPublicKey(publicKeyKey, info: info) == publicKey else {
                 throw UpdateEnvironmentError.missingValue(testPublicKeyKey)
             }
-            guard primaryFeedURL.path == "/api/v1/updates/test/appcast.xml",
-                  fallbackFeedURL.path.contains("/test/") else {
+            guard primaryFeedURL.path.contains("/releases/download/test/"),
+                  fallbackFeedURL?.path.contains("/releases/download/test/") != false else {
                 throw UpdateEnvironmentError.invalidURL(fallbackKey)
             }
             guard try requiredString(bundleIdentifierKey, info: info).hasSuffix(".test") else {
@@ -84,7 +111,8 @@ struct UpdateEnvironment: Equatable {
             guard try requiredString(displayNameKey, info: info).hasSuffix(" Test") else {
                 throw UpdateEnvironmentError.invalidTestDisplayName
             }
-            guard try requiredString(productionPublicKeyKey, info: info) != publicKey else {
+            if let productionKey = trimmedString(info[productionPublicKeyKey]), !productionKey.isEmpty,
+               try requiredPublicKey(productionPublicKeyKey, info: info) == publicKey {
                 throw UpdateEnvironmentError.productionKeyReuse
             }
         }
@@ -93,21 +121,33 @@ struct UpdateEnvironment: Equatable {
             releaseChannel: releaseChannel,
             primaryFeedURL: primaryFeedURL,
             fallbackFeedURL: fallbackFeedURL,
-            publicKey: publicKey
+            publicKey: publicKey.base64EncodedString()
         )
     }
 
-    private static func requiredHTTPSURL(
+    private static func optionalFeedURL(_ key: String, info: [String: Any]) throws -> URL? {
+        guard let value = trimmedString(info[key]), !value.isEmpty else { return nil }
+        return try requiredFeedURL(key, info: info)
+    }
+
+    private static func requiredFeedURL(
         _ key: String,
         info: [String: Any]
     ) throws -> URL {
         let value = try requiredString(key, info: info)
-        guard let url = URL(string: value),
-              url.scheme?.lowercased() == "https",
-              url.host != nil else {
+        guard let url = URL(string: value), ForkProjectLinks.isReleaseAsset(url),
+              url.pathExtension.lowercased() == "xml" else {
             throw UpdateEnvironmentError.invalidURL(key)
         }
         return url
+    }
+
+    private static func requiredPublicKey(_ key: String, info: [String: Any]) throws -> Data {
+        let value = try requiredString(key, info: info)
+        guard let data = Data(base64Encoded: value), data.count == 32 else {
+            throw UpdateEnvironmentError.invalidPublicKey(key)
+        }
+        return data
     }
 
     private static func requiredString(

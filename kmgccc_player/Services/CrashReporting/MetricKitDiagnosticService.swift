@@ -13,13 +13,7 @@ final class MetricKitDiagnosticService: NSObject, MXMetricManagerSubscriber {
     private var workerTask: Task<Void, Never>?
 
     func start(anonymousInstallID: String) {
-        guard TelemetryService.isReportingAllowed else {
-            Log.info(
-                "[MetricKit] delivery disabled for Debug/developer-marker build",
-                category: .telemetry
-            )
-            return
-        }
+        guard CrashReportPreferences.isReporterEnabled, TelemetryService.isReportingAllowed else { return }
         guard !hasStarted else { return }
         hasStarted = true
         self.anonymousInstallID = anonymousInstallID
@@ -38,6 +32,7 @@ final class MetricKitDiagnosticService: NSObject, MXMetricManagerSubscriber {
     }
 
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        guard CrashReportPreferences.isReporterEnabled else { return }
         let captured = Self.capture(payloads)
         Task { @MainActor in
             MetricKitDiagnosticService.shared.importCaptured(captured)

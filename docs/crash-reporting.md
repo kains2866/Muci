@@ -1,5 +1,7 @@
 # 崩溃报告与分析
 
+> 本分支已暂停内置崩溃报告和 MetricKit 诊断收集。App 不会捕获、导入、提示、上传或重试报告。以下内容保留供阅读旧报告和本地符号化时参考。手动反馈请使用 [本分支的 GitHub Issues](https://github.com/kains2866/Muci/issues)。
+
 崩溃报告使用独立于匿名使用统计的诊断链路。PLCrashReporter 负责主 App 进程的即时捕获；崩溃现场只写入本地 pending report，不访问网络、SwiftUI、SwiftData 或普通日志系统。App 在下一次正常启动时导入报告，转换成版本化模型，完成客户端脱敏和原子持久化，再按“自动发送崩溃报告”设置异步上传。MetricKit 的 crash、hang 和 CPU exception 使用另一条队列和接口，作为系统侧补充。
 
 报告包含异常、线程、镜像 UUID、相对地址、崩溃前 App 状态和有限的操作记录；与发布构建对应的 dSYM 配合后，可以把 App 地址还原为函数名和源码位置。

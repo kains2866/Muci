@@ -260,9 +260,11 @@ nonisolated struct CrashReportExportPayload: Sendable, Equatable {
 }
 
 nonisolated enum CrashReportPreferences {
+    static let isReporterEnabled = false
     static let automaticUploadKey = "telemetry.automaticCrashReportUploadEnabled"
 
     static func automaticUploadEnabled(defaults: UserDefaults = .standard) -> Bool {
+        guard isReporterEnabled else { return false }
         guard defaults.object(forKey: automaticUploadKey) != nil else { return true }
         return defaults.bool(forKey: automaticUploadKey)
     }

@@ -76,7 +76,6 @@ final class UpdateCoordinator: NSObject, ObservableObject {
     )
 
     private let environment: UpdateEnvironment?
-    private let environmentError: Error?
     private var hasStarted = false
     private var checkKind: CheckKind = .automatic
     private var activeFeedURL: URL?
@@ -120,17 +119,10 @@ final class UpdateCoordinator: NSObject, ObservableObject {
 
     private override init() {
         UpdatePreferences.migrateIfNeeded()
-        automaticUpdatesEnabled = UpdatePreferences.automaticUpdatesEnabled()
+        environment = try? UpdateEnvironment.resolve(info: Bundle.main.infoDictionary ?? [:])
+        automaticUpdatesEnabled = environment != nil && UpdatePreferences.automaticUpdatesEnabled()
 
-        do {
-            environment = try UpdateEnvironment.resolve(info: Bundle.main.infoDictionary ?? [:])
-            environmentError = nil
-        } catch {
-            environment = nil
-            environmentError = error
-        }
-
-        let storedMetadata = UpdatePreferences.readyMetadata()
+        let storedMetadata = environment == nil ? nil : UpdatePreferences.readyMetadata()
         let installedBuild = Bundle.main.object(
             forInfoDictionaryKey: kCFBundleVersionKey as String
         ) as? String
@@ -149,7 +141,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
         currentUpdateReleaseNotes = readyMetadata.flatMap {
             UpdateReleaseNotesStore.notice(forBuild: $0.build)
         }
-        postUpdateNotice = UpdateReleaseNotesStore.noticeForCurrentBuild()
+        postUpdateNotice = environment == nil ? nil : UpdateReleaseNotesStore.noticeForCurrentBuild()
 
         activeObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
@@ -175,6 +167,8 @@ final class UpdateCoordinator: NSObject, ObservableObject {
     var canCheckForUpdates: Bool {
         hasStarted && updater.canCheckForUpdates
     }
+
+    var isUpdateFeedConfigured: Bool { environment != nil }
 
     var canCancelCurrentOperation: Bool {
         if checkCancellation != nil || downloadCancellation != nil || fallbackRetryTimer != nil {
@@ -202,21 +196,20 @@ final class UpdateCoordinator: NSObject, ObservableObject {
     var isDownloadDeferred: Bool { deferredDownload != nil }
 
     func startAutomaticUpdatesIfNeeded() {
+        guard automaticUpdatesEnabled else { return }
         guard startUpdaterIfNeeded() else { return }
         expireReadyUpdateIfNeeded()
 
         guard !isCheckInFlight else { return }
 
-        guard automaticUpdatesEnabled else {
-            Log.debug("[UpdateCoordinator] Automatic updates are disabled", category: .ui)
-            return
-        }
-
         beginCheck(.automatic, useFallback: false)
     }
 
     func checkManually() {
-        guard startUpdaterIfNeeded() else { return }
+        guard isUpdateFeedConfigured, startUpdaterIfNeeded() else {
+            NSWorkspace.shared.open(ForkProjectLinks.releases)
+            return
+        }
         expireReadyUpdateIfNeeded()
 
         // The listener asked for what was waiting for an idle moment.
@@ -237,7 +230,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
     }
 
     func setAutomaticUpdatesEnabled(_ enabled: Bool) {
-        guard automaticUpdatesEnabled != enabled else { return }
+        guard isUpdateFeedConfigured, automaticUpdatesEnabled != enabled else { return }
         automaticUpdatesEnabled = enabled
         UpdatePreferences.setAutomaticUpdatesEnabled(enabled)
 
@@ -373,15 +366,8 @@ final class UpdateCoordinator: NSObject, ObservableObject {
 
     private func startUpdaterIfNeeded() -> Bool {
         if hasStarted { return true }
-        guard environment != nil else {
-            let message = environmentError?.localizedDescription
-                ?? "Update configuration is unavailable."
-            state = .failed(UpdateFailure(stage: .configuration, title: "更新配置不可用", message: message, metadata: nil))
-            Log.error("[UpdateCoordinator] Refusing to start: \(message)", category: .ui)
-            return false
-        }
-
-        activeFeedURL = environment?.primaryFeedURL
+        guard let environment else { return false }
+        activeFeedURL = environment.primaryFeedURL
         updater.sendsSystemProfile = false
         updater.automaticallyChecksForUpdates = automaticUpdatesEnabled
         updater.automaticallyDownloadsUpdates = false
@@ -411,6 +397,8 @@ final class UpdateCoordinator: NSObject, ObservableObject {
 
     private func beginCheck(_ kind: CheckKind, useFallback: Bool) {
         guard hasStarted, let environment else { return }
+        let feedURL = useFallback ? environment.fallbackFeedURL : environment.primaryFeedURL
+        guard let feedURL else { return }
         guard updater.canCheckForUpdates else {
             if kind == .manual {
                 showAlert(
@@ -422,9 +410,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
         }
 
         checkKind = kind
-        activeFeedURL = useFallback
-            ? environment.fallbackFeedURL
-            : environment.primaryFeedURL
+        activeFeedURL = feedURL
         if !useFallback {
             attemptedFallback = false
             pendingPrimaryError = nil
@@ -676,6 +662,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
 
     private func scheduleFallbackIfNeeded(error: Error) {
         guard let environment,
+              environment.fallbackFeedURL != nil,
               UpdateFallbackPolicy.shouldUseFallback(for: error),
               activeFeedURL == environment.primaryFeedURL,
               !attemptedFallback else {
@@ -865,21 +852,23 @@ extension UpdateCoordinator: SPUUserDriver {
         state updateState: SPUUserUpdateState,
         reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
-        captureUpdate(appcastItem)
         checkCancellation = nil
         checkTimeoutTimer?.invalidate()
         checkTimeoutTimer = nil
         shouldRetryUsingFallback = false
         pendingPrimaryError = nil
 
-        if appcastItem.isInformationOnlyUpdate {
-            if updateState.userInitiated, let infoURL = appcastItem.infoURL {
-                NSWorkspace.shared.open(infoURL)
-            }
+        guard Self.isForkUpdate(appcastItem) else {
+            resetAfterAbortedInstallation()
+            reply(.skip)
+            return
+        }
+        guard !appcastItem.isInformationOnlyUpdate else {
             state = .idle
             reply(.dismiss)
             return
         }
+        captureUpdate(appcastItem)
 
         if shouldSuppress(appcastItem, userInitiated: updateState.userInitiated) {
             state = .suppressed(build: appcastItem.versionString)
@@ -1088,7 +1077,28 @@ extension UpdateCoordinator: SPUUpdaterDelegate {
         activeFeedURL?.absoluteString ?? environment?.primaryFeedURL.absoluteString
     }
 
+    func updater(
+        _ updater: SPUUpdater,
+        shouldProceedWithUpdate updateItem: SUAppcastItem,
+        updateCheck: SPUUpdateCheck
+    ) throws {
+        guard Self.isForkUpdate(updateItem) else {
+            throw NSError(
+                domain: "KMGUpdateCoordinator",
+                code: 2,
+                userInfo: [
+                    NSLocalizedDescriptionKey: String(localized: "update.unavailable_release")
+                ]
+            )
+        }
+    }
+
+    private static func isForkUpdate(_ item: SUAppcastItem) -> Bool {
+        ForkProjectLinks.isFullUpdateAsset(item.fileURL, isDelta: item.isDeltaUpdate)
+    }
+
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        guard Self.isForkUpdate(item) else { return }
         captureUpdate(item)
         if UpdateBuildPolicy.shouldClearSuppression(
             candidateBuild: item.versionString,
@@ -1159,6 +1169,7 @@ extension UpdateCoordinator: SPUUpdaterDelegate {
         }
     }
 
+    @objc(updater:shouldDownloadReleaseNotesForUpdate:)
     func updater(
         _ updater: SPUUpdater,
         shouldDownloadReleaseNotesForUpdate updateItem: SUAppcastItem

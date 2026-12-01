@@ -108,12 +108,13 @@ final class CrashBreadcrumbRecorder {
     private init() {}
 
     func updateSessionID(_ sessionID: String?) {
-        guard self.sessionID != sessionID else { return }
+        guard CrashReportPreferences.isReporterEnabled, self.sessionID != sessionID else { return }
         self.sessionID = sessionID
         refreshReporterCustomData()
     }
 
     func updateAppContext(_ update: (inout CrashAppContext) -> Void) {
+        guard CrashReportPreferences.isReporterEnabled else { return }
         var value = context ?? defaultContext()
         update(&value)
         context = value
@@ -124,6 +125,7 @@ final class CrashBreadcrumbRecorder {
         _ event: CrashBreadcrumbEvent,
         metadata: [CrashBreadcrumbMetadataKey: CrashDiagnosticValue] = [:]
     ) {
+        guard CrashReportPreferences.isReporterEnabled else { return }
         let breadcrumb = CrashBreadcrumb(
             occurredAt: Date(),
             category: event.category,

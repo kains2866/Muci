@@ -1155,7 +1155,8 @@ struct SidebarView: View {
 
     /// The crash-report preference tip anchors to the sidebar Settings button.
     private var canAnchorCrashReportSettingsTip: Bool {
-        settings.sidebarSetBarConfiguration.items.contains(where: { $0.kind == .settings })
+        CrashReportPreferences.isReporterEnabled
+            && settings.sidebarSetBarConfiguration.items.contains(where: { $0.kind == .settings })
             && !showSettings
             && !showingPlaylistSheet
             && !showCrashReportSettingsTip

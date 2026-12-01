@@ -118,11 +118,7 @@ nonisolated enum SettingsSearchIndex {
         }
 
         add(.general, nil, nil, "general.main", [
-            ("托盘播放进度", "Dock 图标 进度"), ("自动更新", "检查更新 update")
-        ])
-        add(.general, nil, nil, "general.privacy", [
-            ("帮助改进 Muci", "数据共享 匿名统计 遥测"),
-            ("自动发送崩溃报告", "数据共享 隐私 错误报告")
+            ("托盘播放进度", "Dock 图标 进度"), ("更新", "自动更新 检查更新 update")
         ])
         add(.appearance, nil, nil, "appearance.general", [
             ("动态取色", "主题 颜色 封面"), ("HDR 效果", "显示 亮度"),

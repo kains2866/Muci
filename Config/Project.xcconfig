@@ -9,12 +9,10 @@ BUILD_EXTENSION_STRICT = NO
 // For step-through debugging, override with -Onone in LocalOverrides.xcconfig.
 SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -O
 
-// Production is the compatibility default. Local test builds must override the
-// complete group below; UpdateEnvironment rejects missing or malformed values.
 UPDATE_RELEASE_CHANNEL = production
-UPDATE_PRIMARY_FEED_URL = https:/$()/player.kmgccc.cn/api/v1/updates/muci/appcast.xml
-UPDATE_FALLBACK_FEED_URL = https:/$()/kmgcc.github.io/Muci/appcast.xml
-PRODUCTION_UPDATE_PUBLIC_ED_KEY = +cu8qqhgtPnFd0DUYj5PLW0kuhT1qGpi6JUOxEgdqNg=
+UPDATE_PRIMARY_FEED_URL =
+UPDATE_FALLBACK_FEED_URL =
+PRODUCTION_UPDATE_PUBLIC_ED_KEY =
 UPDATE_PUBLIC_ED_KEY = $(PRODUCTION_UPDATE_PUBLIC_ED_KEY)
 TEST_UPDATE_PRIMARY_FEED_URL =
 TEST_UPDATE_FALLBACK_FEED_URL =

@@ -1,9 +1,13 @@
+import CryptoKit
 import Foundation
 @testable import kmgccc_player
 import XCTest
 
 @MainActor
 final class UpdatePreferencesTests: XCTestCase {
+    private let productionSigningKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+    private let testSigningKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+
     func testMigrationDefaultsAutomaticUpdatesToEnabled() {
         withDefaults { defaults in
             UpdatePreferences.migrateIfNeeded(defaults: defaults)
@@ -143,7 +147,7 @@ final class UpdatePreferencesTests: XCTestCase {
         XCTAssertEqual(environment.allowedSparkleChannels, [])
         XCTAssertEqual(
             environment.primaryFeedURL.absoluteString,
-            "https://updates.example.com/appcast.xml"
+            "https://github.com/kains2866/Muci/releases/latest/download/appcast.xml"
         )
     }
 
@@ -151,10 +155,10 @@ final class UpdatePreferencesTests: XCTestCase {
         var info = productionEnvironmentInfo()
         info[UpdateEnvironment.releaseChannelKey] = "test"
         info[UpdateEnvironment.testPrimaryFeedURLKey] =
-            "https://updates.example.com/api/v1/updates/test/appcast.xml"
+            "https://github.com/kains2866/Muci/releases/download/test/appcast.xml"
         info[UpdateEnvironment.testFallbackFeedURLKey] =
-            "https://fallback.example.com/test/appcast.xml"
-        info[UpdateEnvironment.testPublicKeyKey] = "test-public-key"
+            "https://github.com/kains2866/Muci/releases/download/test/fallback-appcast.xml"
+        info[UpdateEnvironment.testPublicKeyKey] = testSigningKey
         info[UpdateEnvironment.primaryFeedURLKey] =
             info[UpdateEnvironment.testPrimaryFeedURLKey]
         info[UpdateEnvironment.fallbackFeedURLKey] =
@@ -167,18 +171,18 @@ final class UpdatePreferencesTests: XCTestCase {
 
         XCTAssertEqual(environment.releaseChannel, .test)
         XCTAssertEqual(environment.allowedSparkleChannels, ["test"])
-        XCTAssertEqual(environment.publicKey, "test-public-key")
+        XCTAssertEqual(environment.publicKey, testSigningKey)
         XCTAssertTrue(environment.primaryFeedURL.path.contains("/test/"))
-        XCTAssertTrue(environment.fallbackFeedURL.path.contains("/test/"))
+        XCTAssertEqual(environment.fallbackFeedURL?.path.contains("/test/"), true)
     }
 
     func testTestEnvironmentFailsClosedWithoutDedicatedKey() {
         var info = productionEnvironmentInfo()
         info[UpdateEnvironment.releaseChannelKey] = "test"
         info[UpdateEnvironment.testPrimaryFeedURLKey] =
-            "https://updates.example.com/api/v1/updates/test/appcast.xml"
+            "https://github.com/kains2866/Muci/releases/download/test/appcast.xml"
         info[UpdateEnvironment.testFallbackFeedURLKey] =
-            "https://fallback.example.com/test/appcast.xml"
+            "https://github.com/kains2866/Muci/releases/download/test/fallback-appcast.xml"
 
         XCTAssertThrowsError(try UpdateEnvironment.resolve(info: info)) { error in
             XCTAssertEqual(
@@ -192,10 +196,10 @@ final class UpdatePreferencesTests: XCTestCase {
         var info = productionEnvironmentInfo()
         info[UpdateEnvironment.releaseChannelKey] = "test"
         info[UpdateEnvironment.testPrimaryFeedURLKey] =
-            "https://updates.example.com/api/v1/updates/test/appcast.xml"
+            "https://github.com/kains2866/Muci/releases/download/test/appcast.xml"
         info[UpdateEnvironment.testFallbackFeedURLKey] =
-            "https://fallback.example.com/test/appcast.xml"
-        info[UpdateEnvironment.testPublicKeyKey] = "test-public-key"
+            "https://github.com/kains2866/Muci/releases/download/test/fallback-appcast.xml"
+        info[UpdateEnvironment.testPublicKeyKey] = testSigningKey
 
         XCTAssertThrowsError(try UpdateEnvironment.resolve(info: info))
     }
@@ -204,10 +208,10 @@ final class UpdatePreferencesTests: XCTestCase {
         var info = productionEnvironmentInfo()
         info[UpdateEnvironment.releaseChannelKey] = "test"
         info[UpdateEnvironment.testPrimaryFeedURLKey] =
-            "https://updates.example.com/api/v1/updates/test/appcast.xml"
+            "https://github.com/kains2866/Muci/releases/download/test/appcast.xml"
         info[UpdateEnvironment.testFallbackFeedURLKey] =
-            "https://fallback.example.com/test/appcast.xml"
-        info[UpdateEnvironment.testPublicKeyKey] = "production-public-key"
+            "https://github.com/kains2866/Muci/releases/download/test/fallback-appcast.xml"
+        info[UpdateEnvironment.testPublicKeyKey] = productionSigningKey
         info[UpdateEnvironment.primaryFeedURLKey] =
             info[UpdateEnvironment.testPrimaryFeedURLKey]
         info[UpdateEnvironment.fallbackFeedURLKey] =
@@ -290,10 +294,10 @@ final class UpdatePreferencesTests: XCTestCase {
 
     private func productionEnvironmentInfo() -> [String: Any] {
         [
-            UpdateEnvironment.primaryFeedURLKey: "https://updates.example.com/appcast.xml",
-            UpdateEnvironment.fallbackFeedURLKey: "https://fallback.example.com/appcast.xml",
-            UpdateEnvironment.productionPublicKeyKey: "production-public-key",
-            UpdateEnvironment.publicKeyKey: "production-public-key",
+            UpdateEnvironment.primaryFeedURLKey: "https://github.com/kains2866/Muci/releases/latest/download/appcast.xml",
+            UpdateEnvironment.fallbackFeedURLKey: "https://github.com/kains2866/Muci/releases/download/feed/appcast.xml",
+            UpdateEnvironment.productionPublicKeyKey: productionSigningKey,
+            UpdateEnvironment.publicKeyKey: productionSigningKey,
         ]
     }
 

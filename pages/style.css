@@ -98,21 +98,6 @@ h1 {
     background: rgba(37, 99, 235, 0.08);
 }
 
-.btn-donate {
-    background: transparent;
-    border-color: #7c3aed;
-    color: #7c3aed;
-}
-
-.btn-donate:hover {
-    background: rgba(124, 58, 237, 0.08);
-}
-
-.btn-icon {
-    font-size: 22px;
-    line-height: 1;
-}
-
 .screenshots {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
@@ -203,16 +188,6 @@ h1 {
 
     .btn-secondary:hover {
         background: rgba(96, 165, 250, 0.14);
-    }
-
-    .btn-donate {
-        background: transparent;
-        border-color: #c084fc;
-        color: #c084fc;
-    }
-
-    .btn-donate:hover {
-        background: rgba(192, 132, 252, 0.14);
     }
 
     .screenshot-item {

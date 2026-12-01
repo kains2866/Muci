@@ -9,6 +9,7 @@ import AppKit
 import Foundation
 
 enum TelemetryReportingPolicy {
+    nonisolated static let endpoint: URL? = nil
     nonisolated static let developerMarkerFileNames = [
         ".kmgccc_dev_machine",
         ".kmgccc_player_dev_marker",
@@ -30,6 +31,7 @@ enum TelemetryReportingPolicy {
     }
 
     nonisolated static var isReportingAllowed: Bool {
+        guard endpoint != nil else { return false }
         #if DEBUG
         return false
         #else
@@ -161,7 +163,7 @@ final class TelemetryService: NSObject {
     private lazy var deviceSnapshot: DeviceTelemetrySnapshot = DeviceTelemetryProvider.current()
 
     var isTelemetryEnabled: Bool {
-        consentStore.isEnabled
+        Self.isReportingAllowed && consentStore.isEnabled
     }
 
     /// Supplies the background scheduling summary attached to the session
@@ -204,7 +206,7 @@ final class TelemetryService: NSObject {
     func configure(playbackCoordinator: PlaybackCoordinator) {
         guard Self.isReportingAllowed else {
             Log.info(
-                "[Telemetry] reporting disabled for Debug/developer-marker build",
+                "[Telemetry] reporting disabled for this distribution",
                 category: .telemetry
             )
             return
@@ -406,6 +408,7 @@ final class TelemetryService: NSObject {
         isPlaying: Bool,
         recordTransition: Bool
     ) {
+        guard CrashReportPreferences.isReporterEnabled else { return }
         let sourceCategory = TelemetryPlaybackMode(source: source).rawValue
         CrashBreadcrumbRecorder.shared.updateAppContext { context in
             context.playbackSourceCategory = sourceCategory
@@ -423,6 +426,7 @@ final class TelemetryService: NSObject {
     }
 
     private func syncCrashPresentationContext(recordTransition: Bool) {
+        guard CrashReportPreferences.isReporterEnabled else { return }
         let isFullScreen = FullscreenWindowManager.shared.usesFullscreenPlayerUI
         let visibleSurface: String
         if isFullScreen {
@@ -1486,8 +1490,6 @@ enum TelemetryRegistrationOutcome: Sendable {
 }
 
 private final class TelemetryUploader {
-    private let endpoint = URL(string: "https://player.kmgccc.cn/api/v1/telemetry/events/batch")!
-    private let registerEndpoint = URL(string: "https://player.kmgccc.cn/api/v1/telemetry/register")!
     private let session: URLSession
 
     init() {
@@ -1501,6 +1503,10 @@ private final class TelemetryUploader {
     /// (registered or already_registered), .conflict on HTTP 409 (different key
     /// already bound), .failure on transport error or other non-200.
     func registerSigningKey(clientID: String, signer: TelemetryRequestSigner) async -> TelemetryRegistrationOutcome {
+        guard let baseURL = TelemetryReportingPolicy.endpoint,
+              let registerEndpoint = URL(string: "/api/v1/telemetry/register", relativeTo: baseURL) else {
+            return .failure
+        }
         guard let publicKey = TelemetrySigningKeyStore.shared.publicKeyBase64() else {
             Log.warning("[Telemetry] registerSigningKey: publicKeyBase64() returned nil, aborting registration", category: .telemetry)
             return .failure
@@ -1572,7 +1578,9 @@ private final class TelemetryUploader {
         signer: TelemetryRequestSigner?,
         clientID: String?
     ) throws -> URLRequest {
-        guard let first = events.first else {
+        guard let baseURL = TelemetryReportingPolicy.endpoint,
+              let endpoint = URL(string: "/api/v1/telemetry/events/batch", relativeTo: baseURL),
+              let first = events.first else {
             throw URLError(.badURL)
         }
 

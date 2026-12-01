@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="pages/assets/icon-dark.png" />
-    <img src="pages/assets/icon.png" width="192" alt="Muci Icon" />
-  </picture>
+  <img src="pages/assets/muci-icon.svg" width="192" alt="Muci Icon" />
 </p>
 
 <h1 align="center">Muci</h1>
@@ -13,11 +10,7 @@
 </p>
 
 > [!WARNING]
-> Muci 是个人项目，可能存在缺陷、未完成特性或行为变动。不建议在重要环境中作为唯一播放器使用。欢迎通过官网或 Issue 反馈问题。
-
-[Muci 官网](https://player.kmgccc.cn)
-
-作为喜欢音乐，绘画多年的枸，我想为音乐播放器添加一份随性与独特的美感。感谢你的使用和喜欢！
+> Muci 是个人项目，可能存在缺陷、未完成特性或行为变动。不建议在重要环境中作为唯一播放器使用。欢迎通过 Issue 反馈问题。
 
 ## 主要功能
 
@@ -43,9 +36,9 @@ WavPack 混合模式的 `.wvc` 校正文件应与 `.wv` 放在同一目录并保
 
 ## 安装与更新
 
-打开下载的 DMG，将 `Muci.app` 拖入「应用程序」。已安装旧版的用户可通过播放器内的更新功能升级，原有资料库仍从原位置打开。
+打开下载的 DMG，将 `Muci.app` 拖入「应用程序」。在本分支发布签名更新源前，App 内的更新入口会打开本分支的 Releases 页面，后台更新检查暂停。
 
-- [下载安装包](https://github.com/kmgcc/Muci/releases/latest)
+- [查看发布版本](https://github.com/kains2866/Muci/releases)
 - [接入 MCP、CLI 或 Agent Skill](docs/automation-mcp.md)
 
 ## 系统要求
@@ -56,7 +49,7 @@ WavPack 混合模式的 `.wvc` 校正文件应与 `.wv` 放在同一目录并保
 ## 从源码构建
 
 ```sh
-git clone --recurse-submodules https://github.com/kmgcc/Muci.git
+git clone --recurse-submodules https://github.com/kains2866/Muci.git
 cd Muci
 ./scripts/bootstrap.sh
 ./scripts/verify.sh
@@ -120,11 +113,13 @@ git submodule update --init --recursive
 
 ## 参与贡献
 
-缺陷和功能建议可提交到 [GitHub Issues](https://github.com/kmgcc/Muci/issues)。请先搜索已有 Issue，附上 macOS 版本、Mac 架构、复现步骤和预期结果。安全问题不要发公开 Issue，请按 `SECURITY.md` 的私密渠道报告。
+缺陷和功能建议可提交到 [GitHub Issues](https://github.com/kains2866/Muci/issues)。请先搜索已有 Issue，附上 macOS 版本、Mac 架构、复现步骤和预期结果。安全问题不要发公开 Issue，请按 `SECURITY.md` 的私密渠道报告。
 
 贡献代码前请阅读 `CONTRIBUTING.md`。
 
 ## 致谢
+
+感谢原作者 [kmgcc](https://github.com/kmgcc) 和 [Muci 上游项目](https://github.com/kmgcc/Muci) 的贡献。
 
 ### 开源组件
 

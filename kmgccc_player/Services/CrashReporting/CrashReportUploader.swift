@@ -24,12 +24,12 @@ nonisolated struct CrashUserContextUploadResponse: Decodable, Sendable {
 final class CrashReportUploader {
     private static let technicalPath = "/api/v1/telemetry/crash-reports"
     private static let metricKitPath = "/api/v1/telemetry/diagnostic-reports"
-    private let baseURL: URL
+    private let baseURL: URL?
     private let session: URLSession
     private let signer: TelemetryRequestSigner
 
     init(
-        baseURL: URL = URL(string: "https://player.kmgccc.cn")!,
+        baseURL: URL? = nil,
         session: URLSession? = nil,
         signer: TelemetryRequestSigner = TelemetryRequestSigner(keyStore: .shared)
     ) {
@@ -132,7 +132,8 @@ final class CrashReportUploader {
         body: Data,
         clientID: String
     ) throws -> URLRequest {
-        guard let url = URL(string: path, relativeTo: baseURL),
+        guard CrashReportPreferences.isReporterEnabled, let baseURL,
+              let url = URL(string: path, relativeTo: baseURL),
               let headers = signer.sign(method: method, path: path, body: body, clientID: clientID) else {
             throw CrashReportDeliveryError.invalidRequest
         }
