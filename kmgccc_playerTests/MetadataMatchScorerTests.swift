@@ -156,6 +156,305 @@ final class MetadataMatchScorerTests: XCTestCase {
     }
 
     @MainActor
+    func testManualLyricsDemoteExplicitlyDifferentVersions() throws {
+        let pairs = [
+            ("Song（中文版）", "Song（英文版）"),
+            ("Song (English Version)", "Song (Chinese Version)"),
+            ("Song (Live at Wembley)", "Song [Remix]"),
+            ("Song", "Song - Live"),
+            ("Song (Remix)", "Song"),
+            ("Song (Club Remix)", "Song (Radio Remix)"),
+            ("Song國語版", "Song粵語版"),
+            ("Song", "Song (Live 2024)"),
+            ("Song (Live 2024)", "Song [2023 Live]"),
+            ("Song", "Song - Live 2024-05-01"),
+            ("Song", "Song（2024現場版）"),
+        ]
+
+        for (title, otherVersion) in pairs {
+            let compatible = LDDCCandidate(source: "NE", songId: "correct", score: 90, title: title,
+                artist: "Artist", album: nil, durationMs: nil, extra: nil)
+            let incompatible = LDDCCandidate(source: "AMLLDB", songId: "different", score: 1,
+                title: otherVersion, artist: "Artist", album: nil, durationMs: nil, extra: nil)
+
+            let results = LyricsSearchHelper.mergeManualSuggestions(
+                amlldb: [incompatible], lddc: [compatible], title: title, artist: "Artist", album: nil
+            )
+
+            XCTAssertEqual(results.map(\.id), [compatible.id, incompatible.id])
+            let alternative = try XCTUnwrap(results.last)
+            XCTAssertLessThan(alternative.normalizedScore(), LyricsSearchHelper.automaticMatchMinimumScore,
+                "\(otherVersion) should be a low-confidence suggestion for \(title)")
+        }
+    }
+
+    @MainActor
+    func testBareDatedLiveSuffixRequiresMatchingVersion() async {
+        let studioTitle = "Adventure of a Lifetime"
+        let liveTitle = "Adventure of a Lifetime Live 2024"
+        let live = LDDCCandidate(source: "NE", songId: "live", score: 90.18, title: liveTitle,
+            artist: "Coldplay", album: nil, durationMs: 264_000, extra: nil)
+
+        let ranked = LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [], lddc: [live], title: studioTitle, duration: 264
+        )
+        XCTAssertLessThan(ranked[0].normalizedScore(), LyricsSearchHelper.automaticMatchMinimumScore)
+        for minimumScore in [nil, LyricsSearchHelper.automaticMatchMinimumScore] {
+            let result = await LyricsSearchHelper.fetchBestLyrics(
+                candidates: [live], title: studioTitle, duration: 264, mode: .verbatim, minimumScore: minimumScore
+            ) { _ in
+                XCTFail("A studio track must not fetch the dated live version")
+                return .failed
+            }
+            XCTAssertEqual(result.status, .thresholdRejected)
+        }
+
+        let matchedLive = LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [], lddc: [live], title: "Adventure of a Lifetime (Live 2024)", duration: 264
+        )
+        XCTAssertEqual(matchedLive.first?.normalizedScore(), 90.18)
+        let distinctTitle = LDDCCandidate(source: "NE", songId: "title", score: 100, title: "Live Forever",
+            artist: "Oasis", album: nil, durationMs: nil, extra: nil)
+        XCTAssertEqual(LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [], lddc: [distinctTitle], title: "Live Forever", duration: nil
+        ), [distinctTitle])
+    }
+
+    @MainActor
+    func testLyricsRankingUsesDurationInBothSearchModes() throws {
+        let title = "Adventure of a Lifetime"
+        let short = LDDCCandidate(source: "NE", songId: "short", score: 100, title: title,
+            artist: "Coldplay", album: nil, durationMs: 223_000, extra: nil)
+        let correct = LDDCCandidate(source: "QM", songId: "correct", score: 100, title: title,
+            artist: "Coldplay", album: nil, durationMs: 264_000, extra: nil)
+        let close = LDDCCandidate(source: "LRCLIB", songId: "close", score: 100, title: title,
+            artist: "Coldplay", album: nil, durationMs: 268_000, extra: nil)
+
+        let automatic = LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [], lddc: [short, close, correct], title: title, duration: 264
+        )
+        let manual = LyricsSearchHelper.mergeManualSuggestions(
+            amlldb: [], lddc: [short, close, correct], title: title, artist: "Coldplay", album: nil, duration: 264
+        )
+
+        for results in [automatic, manual] {
+            XCTAssertEqual(results.map(\.id), [correct.id, close.id, short.id])
+            XCTAssertEqual(results.first?.normalizedScore(), 100)
+            XCTAssertGreaterThan(try XCTUnwrap(results.dropFirst().first).normalizedScore(), 75)
+            XCTAssertLessThan(try XCTUnwrap(results.last).normalizedScore(), 75)
+        }
+    }
+
+    @MainActor
+    func testAutomaticLyricsOnlyPreferCompatibleHighConfidenceAMLLDB() throws {
+        let title = "Song（國語版）"
+        let provider = LDDCCandidate(source: "QM", songId: "provider", score: 93, title: title,
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let amll = LDDCCandidate(source: "AMLLDB", songId: "correct", score: 0.86,
+            title: "Song (Mandarin Version)", artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let wrongVersion = LDDCCandidate(source: "AMLLDB", songId: "language", score: 1,
+            title: "Song (English Version)", artist: "Artist", album: nil, durationMs: nil, extra: nil)
+        let wrongDuration = LDDCCandidate(source: "AMLLDB", songId: "duration", score: 1, title: title,
+            artist: "Artist", album: nil, durationMs: 223_000, extra: nil)
+
+        let results = LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [wrongVersion, wrongDuration, amll], lddc: [provider], title: title, duration: 264
+        )
+
+        XCTAssertEqual(Array(results.prefix(2)), [amll, provider])
+        XCTAssertEqual(Set(results.dropFirst(2).map(\.id)), [wrongVersion.id, wrongDuration.id])
+        for candidate in results.dropFirst(2) {
+            XCTAssertLessThan(candidate.normalizedScore(), LyricsSearchHelper.automaticMatchMinimumScore)
+            XCTAssertLessThan(candidate.score, 1)
+        }
+        XCTAssertEqual(LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [], lddc: [provider], title: title, duration: nil
+        ), [provider])
+    }
+
+    @MainActor
+    func testLyricsRankingPrefersConfirmedDurationOverComparableUnknownDuration() {
+        let title = "Song"
+        let unknown = LDDCCandidate(source: "AMLLDB", songId: "unknown", score: 0.95, title: title,
+            artist: "Artist", album: nil, durationMs: nil, extra: nil)
+        let confirmed = LDDCCandidate(source: "QM", songId: "confirmed", score: 95, title: title,
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+
+        XCTAssertEqual(LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [unknown], lddc: [confirmed], title: title, duration: 264
+        ), [confirmed, unknown])
+        XCTAssertEqual(LyricsSearchHelper.mergeManualSuggestions(
+            amlldb: [unknown], lddc: [confirmed], title: title, artist: "Artist", album: nil, duration: 264
+        ).map(\.id), [confirmed.id, unknown.id])
+    }
+
+    @MainActor
+    func testAMLLDBSearchCarriesIndexedDurationThroughToLyricsCandidates() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let index = """
+            {"metadata":[["musicName",["Known Duration"]],["artists",["Artist"]],["duration",["264000"]]],"rawLyricFile":"known.ttml"}
+            {"metadata":[["musicName",["Unknown Duration"]],["artists",["Artist"]]],"rawLyricFile":"unknown.ttml"}
+            """
+        try index.write(to: directory.appendingPathComponent("raw-lyrics-index.jsonl"), atomically: true, encoding: .utf8)
+        let cache = AMLLDBRawIndexCache(cacheDirectory: directory)
+        let ready = await cache.ensureReady()
+        XCTAssertTrue(ready)
+        let service = AMLLDBService(cache: cache)
+        defer { service.close() }
+
+        let known = try XCTUnwrap(service.search(title: "Known Duration", artist: "Artist")
+            .first { $0.rawLyricFile == "known.ttml" }).toLDDCCandidate()
+        let unknown = try XCTUnwrap(service.search(title: "Unknown Duration", artist: "Artist")
+            .first { $0.rawLyricFile == "unknown.ttml" }).toLDDCCandidate()
+
+        XCTAssertEqual(known.durationMs, 264_000)
+        XCTAssertNil(unknown.durationMs)
+    }
+
+    @MainActor
+    func testCleanedLyricsRetryKeepsBestScoreForTheSameProviderID() throws {
+        let first = LDDCCandidate(source: "NE", songId: "same", score: 70, title: "Song",
+            artist: "Artist", album: nil, durationMs: 268_000, extra: nil)
+        let retry = LDDCCandidate(source: "NE", songId: "same", score: 98, title: "Song",
+            artist: "Artist", album: nil, durationMs: 268_000, extra: nil)
+
+        let results = LyricsSearchHelper.mergeAndSortResults(
+            amlldb: [], lddc: [first, retry], title: "Song (OST)", duration: 264
+        )
+
+        XCTAssertEqual(results.map(\.id), [retry.id])
+        XCTAssertEqual(try XCTUnwrap(results.first).normalizedScore(), 90.8, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testLyricsFetchGuardsEveryAttemptEvenWithoutMinimumScore() async {
+        let title = "Live Forever"
+        let first = LDDCCandidate(source: "QM", songId: "first", score: 100, title: title,
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let wrongDuration = LDDCCandidate(source: "NE", songId: "duration", score: 100, title: title,
+            artist: "Artist", album: nil, durationMs: 223_000, extra: nil)
+        let wrongVersion = LDDCCandidate(source: "AMLLDB", songId: "live", score: 1, title: "Live Forever (Live 2024)",
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let lineSynced = LDDCCandidate(source: "LRCLIB", songId: "lines", score: 82, title: title,
+            artist: "Artist", album: nil, durationMs: nil, extra: nil)
+        let wordSynced = LDDCCandidate(source: "KG", songId: "words", score: 81, title: title,
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let lineTTML = #"<tt><body><div><p begin="1s" end="3s">Line synced</p></div></body></tt>"#
+        let wordTTML = #"<tt><body><div><p begin="1s" end="3s"><span begin="1s" end="2s">Word</span><span begin="2s" end="3s">synced</span></p></div></body></tt>"#
+
+        for minimumScore in [nil, LyricsSearchHelper.automaticMatchMinimumScore] {
+            var attempted: [String] = []
+            let result = await LyricsSearchHelper.fetchBestLyrics(
+                candidates: [first, wrongDuration, wrongVersion, lineSynced, wordSynced],
+                title: title, duration: 264, mode: .verbatim, minimumScore: minimumScore
+            ) { candidate in
+                attempted.append(candidate.id)
+                if candidate == first { return .failed }
+                return .success(candidate == wordSynced ? wordTTML : lineTTML)
+            }
+
+            XCTAssertEqual(attempted, [first.id, lineSynced.id, wordSynced.id])
+            XCTAssertEqual(result.status, .matched)
+            XCTAssertEqual(result.ttml, wordTTML)
+            XCTAssertEqual(result.fetchedCandidate?.source, wordSynced.source)
+        }
+    }
+
+    @MainActor
+    func testVerbatimUpgradeRequiresAnAbsoluteFloorAndComparableConfidence() async {
+        let title = "Song"
+        let lineTTML = #"<tt><body><div><p begin="1s" end="3s">Line synced</p></div></body></tt>"#
+        let wordTTML = #"<tt><body><div><p begin="1s" end="3s"><span begin="1s" end="2s">Word</span><span begin="2s" end="3s">synced</span></p></div></body></tt>"#
+        for (lineScore, wordScore, shouldUpgrade) in [
+            (100.0, 72.5, false), (75, 72.5, false), (100, 90, false), (80, 75, true),
+        ] {
+            let line = LDDCCandidate(source: "NE", songId: "line", score: lineScore, title: title,
+                artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+            let word = LDDCCandidate(source: "QM", songId: "word", score: wordScore, title: title,
+                artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+            var attempted: [String] = []
+
+            let result = await LyricsSearchHelper.fetchBestLyrics(
+                candidates: [line, word], title: title, duration: 264, mode: .verbatim, minimumScore: nil
+            ) { candidate in
+                attempted.append(candidate.id)
+                return .success(candidate == line ? lineTTML : wordTTML)
+            }
+
+            XCTAssertEqual(attempted, shouldUpgrade ? [line.id, word.id] : [line.id])
+            XCTAssertEqual(result.ttml, shouldUpgrade ? wordTTML : lineTTML)
+        }
+    }
+
+    @MainActor
+    func testVerbatimUpgradeCancelsSlowFetchAndKeepsReadyLineLyrics() async {
+        let title = "Song"
+        let line = LDDCCandidate(source: "NE", songId: "line", score: 100, title: title,
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let slow = LDDCCandidate(source: "QM", songId: "slow", score: 100, title: title,
+            artist: "Artist", album: nil, durationMs: 264_000, extra: nil)
+        let lineTTML = #"<tt><body><div><p begin="1s" end="3s">Line synced</p></div></body></tt>"#
+        var cancelled = false
+
+        let result = await LyricsSearchHelper.fetchBestLyrics(
+            candidates: [line, slow], title: title, duration: 264, mode: .verbatim, minimumScore: nil
+        ) { candidate in
+            if candidate == line { return .success(lineTTML) }
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch is CancellationError {
+                cancelled = true
+            } catch {
+                XCTFail("Unexpected sleep error: \(error)")
+            }
+            return .failed
+        }
+
+        XCTAssertTrue(cancelled)
+        XCTAssertEqual(result.ttml, lineTTML)
+    }
+
+    @MainActor
+    func testLyricsVerbatimFetchIsBoundedAndKeepsFirstLineSyncedResult() async {
+        let title = "Song"
+        let candidates = (1...7).map { index in
+            LDDCCandidate(source: "QM", songId: "\(index)", score: 100, title: title,
+                artist: "Artist", album: nil, durationMs: 0, extra: nil)
+        }
+        var attempted: [String] = []
+        let result = await LyricsSearchHelper.fetchBestLyrics(
+            candidates: candidates, title: title, duration: 264, mode: .verbatim, minimumScore: nil
+        ) { candidate in
+            attempted.append(candidate.songId)
+            if candidate.songId == "2" { return .noLyrics }
+            return .success("<tt><body><div><p begin=\"1s\" end=\"3s\">Line \(candidate.songId)</p></div></body></tt>")
+        }
+
+        XCTAssertEqual(attempted, ["1", "2", "3", "4", "5"])
+        XCTAssertEqual(result.status, .matched)
+        XCTAssertEqual(result.ttml, #"<tt><body><div><p begin="1s" end="3s">Line 1</p></div></body></tt>"#)
+    }
+
+    @MainActor
+    func testLyricsFetchRejectsHighConfidenceWrongVersionWhenItIsTheOnlyCandidate() async {
+        let wrongVersion = LDDCCandidate(source: "QM", songId: "english", score: 100,
+            title: "Song (English Version)", artist: "Artist", album: nil, durationMs: nil, extra: nil)
+        let result = await LyricsSearchHelper.fetchBestLyrics(
+            candidates: [wrongVersion], title: "Song（中文版）", duration: 264, mode: .verbatim,
+            minimumScore: LyricsSearchHelper.automaticMatchMinimumScore
+        ) { _ in
+            XCTFail("A version conflict must never be fetched automatically")
+            return .failed
+        }
+
+        XCTAssertEqual(result.status, .thresholdRejected)
+        XCTAssertEqual(result.topCandidate?.title, wrongVersion.title)
+        XCTAssertNil(result.fetchedCandidate)
+    }
+
+    @MainActor
     func testAMLLDBOneCharacterToleranceIsManualOnly() {
         let entry = AMLLDBRawIndexEntry(titles: ["Colours"], artists: ["Artist"], albums: [],
             ncmMusicId: nil, qqMusicId: nil, appleMusicId: nil, spotifyId: nil,

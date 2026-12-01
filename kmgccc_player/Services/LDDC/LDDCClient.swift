@@ -37,6 +37,7 @@ actor LDDCClient {
     private func searchSingleSource(
         title: String,
         artist: String?,
+        duration: Double?,
         source: LDDCSource,
         mode: LDDCMode = .verbatim,
         translation: Bool = false,
@@ -53,6 +54,9 @@ actor LDDCClient {
 
         if let artist = artist, !artist.isEmpty {
             body["artist"] = artist
+        }
+        if let duration, let durationMs = Int(exactly: (duration * 1_000).rounded()), durationMs > 0 {
+            body["duration_ms"] = durationMs
         }
 
         let data = try await postJSON(
@@ -80,6 +84,7 @@ actor LDDCClient {
     func searchBySource(
         title: String,
         artist: String?,
+        duration: Double? = nil,
         sources: [LDDCSource],
         mode: LDDCMode = .verbatim,
         translation: Bool = false,
@@ -122,6 +127,7 @@ actor LDDCClient {
                             let response = try await client.searchSingleSource(
                                 title: title,
                                 artist: artist,
+                                duration: duration,
                                 source: source,
                                 mode: mode,
                                 translation: translation,

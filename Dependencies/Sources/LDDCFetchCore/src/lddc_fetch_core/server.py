@@ -13,7 +13,7 @@ from typing import Any
 
 from lddc_fetch_core.fetch import fetch_lrc, fetch_lyrics_bundle
 from lddc_fetch_core.lrc_render import render_lrc
-from lddc_fetch_core.match import score_candidate
+from lddc_fetch_core.match import score_candidate, unified_symbol
 from lddc_fetch_core.models import Artist, LyricsBundle, Song, Source
 from lddc_fetch_core.providers.kg import KGProvider
 from lddc_fetch_core.providers.lrclib import LrclibProvider
@@ -24,6 +24,7 @@ from lddc_fetch_core.providers.qm import QMProvider
 _PROVIDERS: dict[Source, object] = {}
 _PROVIDERS_LOCK = Lock()
 _PROVIDER_INIT_LOCKS: dict[Source, Lock] = {}
+_DURATION_TOLERANCE_MS = 12_000
 
 
 def _get_provider(source: Source) -> object:
@@ -81,6 +82,7 @@ def _search_source(
     title: str,
     artist: str | None,
     limit: int,
+    duration_ms: int | None = None,
 ) -> tuple[list[dict], str | None]:
     """Search a single source, returning (results, error)."""
     try:
@@ -88,19 +90,36 @@ def _search_source(
         songs = provider.search(f"{artist} {title}" if artist else title, page=1)  # type: ignore[attr-defined]
 
         # Score and filter results
-        scored: list[tuple[float, Song]] = []
-        for song in songs[:limit]:
+        scored: list[tuple[float, int, bool, int, Song]] = []
+        for song in songs:
             # Keep client decoding stable: Swift expects non-optional `id` and `title`.
             if not song.id or not song.title:
                 continue
             cand_artist = str(song.artist) if song.artist else None
-            s = score_candidate(title, artist, song.title, cand_artist)
-            scored.append((s, song))
+            score = score_candidate(title, artist, song.title, cand_artist)
+            duration_match = 0
+            duration_rank = 0
+            if duration_ms is not None and song.duration_ms and song.duration_ms > 0:
+                delta_ms = abs(duration_ms - song.duration_ms)
+                if delta_ms <= _DURATION_TOLERANCE_MS:
+                    duration_match = 1
+                    duration_rank = _DURATION_TOLERANCE_MS - delta_ms + 1
+                else:
+                    duration_match = -1
+                    duration_rank = -delta_ms
+            exact_title = "".join(unified_symbol(title).casefold().split()) == "".join(
+                unified_symbol(song.title).casefold().split()
+            )
+            scored.append((score, duration_match, exact_title, duration_rank, song))
 
-        # Sort by score descending
-        scored.sort(key=lambda x: x[0], reverse=True)
+        scored.sort(
+            key=lambda candidate: (
+                candidate[1] >= 0, candidate[0], candidate[2], candidate[1], candidate[3]
+            ),
+            reverse=True,
+        )
 
-        return [_song_to_dict(song, score) for score, song in scored], None
+        return [_song_to_dict(song, score) for score, _, _, _, song in scored[:limit]], None
     except Exception as e:
         return [], f"{source.value}: {e.__class__.__name__}: {e}"
 
@@ -177,6 +196,9 @@ class Handler(BaseHTTPRequestHandler):
         artist = req.get("artist", "").strip() or None
         source_names = req.get("sources", ["LRCLIB", "QM", "KG", "NE"])
         limit_per_source = int(req.get("limit_per_source", 20))
+        duration_ms = req.get("duration_ms")
+        if type(duration_ms) is not int or duration_ms <= 0:
+            duration_ms = None
 
         # Parse sources
         sources: list[Source] = []
@@ -196,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
 
         with ThreadPoolExecutor(max_workers=len(sources)) as executor:
             futures = {
-                executor.submit(_search_source, src, title, artist, limit_per_source): src
+                executor.submit(_search_source, src, title, artist, limit_per_source, duration_ms): src
                 for src in sources
             }
             for future in as_completed(futures):

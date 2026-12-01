@@ -751,7 +751,8 @@ struct LDDCSearchSection: View {
 
             searchResults = LyricsSearchHelper.mergeManualSuggestions(
                 amlldb: amlldbResults, lddc: lddcResults,
-                title: queryTitle, artist: queryArtist, album: queryAlbum
+                title: queryTitle, artist: queryArtist, album: queryAlbum,
+                duration: duration > 0 ? duration : nil
             )
         }
 

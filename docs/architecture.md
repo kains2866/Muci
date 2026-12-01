@@ -84,7 +84,7 @@ Renderer 保持源采样率与声道数，并向系统声明可用的空间化�
 
 ## 歌词
 
-歌词搜索入口是 `LyricsSearchHelper.performFullSearch()`。它并行查询两类来源：本地 AMLL DB 索引（由 `AMLLDBService` 管理）和 bundle 中 LDDC Fetch Core 的本地 HTTP 服务。结果经过统一打分、合并和排序，自动匹配时还会检查顶部候选阈值，避免低置信度结果直接应用到当前曲目。
+歌词搜索入口是 `LyricsSearchHelper.performFullSearch()`。它并行查询两类来源：本地 AMLL DB 索引（由 `AMLLDBService` 管理）和 bundle 中 LDDC Fetch Core 的本地 HTTP 服务。LDDC 在截断候选前参考歌曲时长，应用层进一步比较时长和明确的语言或版本标记；有冲突的候选保留供手动查看，但不参与自动获取。逐词模式检查实际获取的歌词时间信息，在有限的候选中优先选择逐词结果，并保留逐行结果作为回退。
 
 歌词进入播放器后的数据流：
 

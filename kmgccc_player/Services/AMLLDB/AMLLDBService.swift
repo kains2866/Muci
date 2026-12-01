@@ -157,7 +157,9 @@ final class AMLLDBService: ObservableObject {
 
         // Prepare search params
         let artists: [String] = artist.map { [$0] } ?? []
-        let durationMs = duration.map { Int($0 * 1000) }
+        let durationMs = duration.flatMap { seconds in
+            seconds > 0 ? Int(exactly: (seconds * 1_000).rounded(.towardZero)) : nil
+        }
 
         let params = AMLLDBSearchParams(
             title: title,
@@ -182,6 +184,7 @@ final class AMLLDBService: ObservableObject {
                 album: candidate.displayAlbum,
                 matchScore: candidate.totalScore,
                 matchLevel: candidate.matchLevel,
+                durationMs: candidate.entry.durationMs,
                 ncmMusicId: candidate.entry.ncmMusicId,
                 qqMusicId: candidate.entry.qqMusicId,
                 appleMusicId: candidate.entry.appleMusicId
@@ -282,6 +285,7 @@ struct AMLLDBSearchResult: Identifiable, Equatable {
     let album: String
     let matchScore: Double
     let matchLevel: AMLLDBMatchLevel
+    let durationMs: Int?
     let ncmMusicId: String?
     let qqMusicId: String?
     let appleMusicId: String?
@@ -293,6 +297,7 @@ struct AMLLDBSearchResult: Identifiable, Equatable {
         album: String,
         matchScore: Double,
         matchLevel: AMLLDBMatchLevel,
+        durationMs: Int?,
         ncmMusicId: String?,
         qqMusicId: String?,
         appleMusicId: String?
@@ -304,6 +309,7 @@ struct AMLLDBSearchResult: Identifiable, Equatable {
         self.album = album
         self.matchScore = matchScore
         self.matchLevel = matchLevel
+        self.durationMs = durationMs
         self.ncmMusicId = ncmMusicId
         self.qqMusicId = qqMusicId
         self.appleMusicId = appleMusicId
@@ -318,7 +324,7 @@ struct AMLLDBSearchResult: Identifiable, Equatable {
             title: musicName,
             artist: artists,
             album: album,
-            durationMs: nil,
+            durationMs: durationMs,
             extra: [
                 "platform": "amll-db",
                 "sourceType": "amll-ttml-database",
