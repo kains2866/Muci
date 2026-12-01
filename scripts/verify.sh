@@ -203,6 +203,9 @@ run_step "DeviceTelemetry regression execution" 60 "$DEVICE_TELEMETRY_EXECUTABLE
 run_step "LibraryNormalization regression" 240 \
   "$ROOT/Tests/run_library_normalization_regression.sh"
 
+run_step "QQ artist artwork regression" 240 \
+  /bin/bash "$ROOT/Tests/run_qqmusic_artist_artwork_regression.sh"
+
 # Integration tests share app-global state and sockets; parallel test classes have
 # caused job-cancellation flakes, so the merge gate runs XCTest serially. Re-check
 # isolation here: the whole window from now until the step ends is when a foreign

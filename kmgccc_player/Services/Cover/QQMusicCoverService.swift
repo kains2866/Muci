@@ -7,6 +7,7 @@
 
 import CryptoKit
 import Foundation
+import ImageIO
 
 nonisolated enum QQMusicCoverError: Error {
     case badURL
@@ -185,6 +186,7 @@ actor QQMusicCoverService {
         artist: String,
         limit: Int = CoverLookupConfiguration.qqMusicCandidateLimit
     ) async throws -> [CoverCandidate] {
+        let deadline = ContinuousClock.now + .seconds(CoverLookupConfiguration.qqMusicCandidatesTimeout - 0.5)
         let artist = trimmed(artist) ?? ""
         guard !artist.isEmpty, !LibraryNormalization.isUnknownArtist(artist) else {
             throw QQMusicCoverError.noResults
@@ -226,39 +228,47 @@ actor QQMusicCoverService {
         var seenImageURLs = Set<String>()
 
         for item in scored {
-            guard results.count < limit else { break }
+            try Task.checkCancellation()
+            guard results.count < limit, ContinuousClock.now < deadline else { break }
             guard let rawImageURL = trimmed(item.candidate.imageURL),
                   let imageURL = sanitizeImageURL(rawImageURL),
                   seenImageURLs.insert(imageURL).inserted
             else { continue }
 
             do {
-                let imageData = try await imageData(for: imageURL)
-                guard !Self.isPlaceholderArtistArtwork(imageData) else {
-                    Log.info("[QQMusicCover] filtered default placeholder artist avatar: \(imageURL)", category: .import)
-                    continue
-                }
+                let image = try await artistImage(
+                    for: imageURL, singerMid: item.candidate.singerMid, deadline: deadline
+                )
+                try Task.checkCancellation()
                 let sourceItemId = item.candidate.singerMid
                     ?? item.candidate.artistName
                     ?? Self.cacheKey("artist-image:\(imageURL)")
                 results.append(
                     CoverCandidate(
-                        imageData: imageData,
+                        imageData: image.data,
                         source: .qqmusic,
                         sourceItemId: sourceItemId,
                         confidence: item.confidence,
                         matchedTitle: nil,
                         matchedArtist: item.candidate.artistName ?? item.candidate.artist,
                         matchedAlbum: nil,
-                        imageURL: imageURL
+                        imageURL: image.url
                     )
                 )
             } catch {
+                try Task.checkCancellation()
+                if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    throw CancellationError()
+                }
                 Log.warning("[QQMusicCover] artist image download failed: \(error)", category: .import)
             }
         }
 
+        try Task.checkCancellation()
         guard !results.isEmpty else {
+            if ContinuousClock.now >= deadline {
+                throw CoverLookupTimeoutError.timedOut(seconds: CoverLookupConfiguration.qqMusicCandidatesTimeout)
+            }
             Log.info("[QQMusicCover] artist no usable candidates after image download/filtering", category: .import)
             throw QQMusicCoverError.noResults
         }
@@ -364,7 +374,71 @@ actor QQMusicCoverService {
         return candidates
     }
 
-    private func imageData(for imageURLString: String) async throws -> Data {
+    private func artistImage(
+        for originalURL: String, singerMid: String?, deadline: ContinuousClock.Instant
+    ) async throws -> (data: Data, url: String) {
+        let portrait = QQMusicArtistPortraitURL(originalURL)
+        let singerMid = trimmed(singerMid)
+        if let portrait, let singerMid, portrait.singerMid != singerMid {
+            throw QQMusicCoverError.imageDownloadFailed
+        }
+
+        try Task.checkCancellation()
+        let remaining = Self.secondsRemaining(until: deadline)
+        guard remaining > 0 else {
+            throw CoverLookupTimeoutError.timedOut(seconds: CoverLookupConfiguration.qqMusicCandidatesTimeout)
+        }
+        let originalRedirects = portrait.map { _ in QQMusicPortraitRedirectPolicy(url: originalURL) }
+        async let originalData = withCoverLookupTimeout(remaining) {
+            try await self.imageData(for: originalURL, redirects: originalRedirects, isValid: {
+                Self.isValidArtistImage($0)
+            })
+        }
+
+        let upgradeTimeout: TimeInterval = 4
+        if remaining > upgradeTimeout, let portrait, singerMid != nil, let upgradedURL = portrait.upgradedURL {
+            do {
+                let redirects = QQMusicPortraitRedirectPolicy(url: upgradedURL)
+                let data = try await withCoverLookupTimeout(upgradeTimeout) {
+                    try await self.imageData(for: upgradedURL, redirects: redirects, isValid: {
+                        Self.isValidArtistImage($0, requireUpgrade: true)
+                    })
+                }
+                return (data, upgradedURL)
+            } catch {
+                try Task.checkCancellation()
+                Log.debug("[QQMusicCover] high-resolution artist image unavailable: \(error)", category: .import)
+            }
+        }
+        return (try await originalData, originalURL)
+    }
+
+    private nonisolated static func secondsRemaining(until deadline: ContinuousClock.Instant) -> TimeInterval {
+        let remaining = ContinuousClock.now.duration(to: deadline).components
+        return Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+    }
+
+    private nonisolated static func isValidArtistImage(_ data: Data, requireUpgrade: Bool = false) -> Bool {
+        let jpegStartMarker: [UInt8] = [0xFF, 0xD8]
+        let jpegEndMarker: [UInt8] = [0xFF, 0xD9]
+        if data.starts(with: jpegStartMarker), !data.suffix(2).elementsEqual(jpegEndMarker) {
+            return false
+        }
+        guard !isPlaceholderArtistArtwork(data),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+              let image = CGImageSourceCreateImageAtIndex(
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+              ) else { return false }
+        return !requireUpgrade || min(image.width, image.height) > 150
+    }
+
+    private func imageData(
+        for imageURLString: String,
+        redirects: QQMusicPortraitRedirectPolicy? = nil,
+        isValid: (Data) -> Bool = ArtworkDataNormalizer.isDecodableImage
+    ) async throws -> Data {
         scheduleInitialTrimIfNeeded()
         guard let sanitizedURLString = sanitizeImageURL(imageURLString) else {
             throw QQMusicCoverError.badURL
@@ -374,7 +448,7 @@ actor QQMusicCoverService {
             .appendingPathComponent("\(Self.cacheKey(sanitizedURLString)).img")
 
         if let data = try? Data(contentsOf: cacheURL),
-           ArtworkDataNormalizer.isDecodableImage(data) {
+           isValid(data) {
             touchItem(at: cacheURL)
             return data
         }
@@ -383,18 +457,9 @@ actor QQMusicCoverService {
             throw QQMusicCoverError.badURL
         }
 
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await session.data(from: imageURL)
-        } catch {
-            throw error
-        }
-        do {
-            try Self.validateHTTP(response)
-        } catch {
-            throw error
-        }
-        guard ArtworkDataNormalizer.isDecodableImage(data) else {
+        let (data, response) = try await session.data(from: imageURL, delegate: redirects)
+        try Self.validateHTTP(response)
+        guard redirects?.allows(response.url) != false, isValid(data) else {
             throw QQMusicCoverError.imageDownloadFailed
         }
 
@@ -817,6 +882,56 @@ actor QQMusicCoverService {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+private nonisolated struct QQMusicArtistPortraitURL {
+    let components: URLComponents
+    let singerMid: String
+    let is150Pixels: Bool
+
+    init?(_ url: String) {
+        guard let components = URLComponents(string: url),
+              components.scheme?.lowercased() == "https",
+              components.percentEncodedHost?.lowercased() == "y.gtimg.cn",
+              components.user == nil, components.password == nil,
+              components.port == nil || components.port == 443,
+              let match = components.percentEncodedPath.wholeMatch(
+                of: #//music/photo_new/T001R([0-9]+)x([0-9]+)M000([A-Za-z0-9]+)\.jpg/#
+              ) else { return nil }
+        self.components = components
+        self.singerMid = String(match.3)
+        self.is150Pixels = match.1 == "150" && match.2 == "150"
+    }
+
+    var upgradedURL: String? {
+        guard is150Pixels else { return nil }
+        var upgraded = components
+        upgraded.percentEncodedPath = "/music/photo_new/T001R800x800M000\(singerMid).jpg"
+        return upgraded.string
+    }
+}
+
+private nonisolated final class QQMusicPortraitRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    private let path: String?
+
+    init(url: String) {
+        path = URLComponents(string: url)?.percentEncodedPath
+    }
+
+    func allows(_ url: URL?) -> Bool {
+        guard let url, let path, let portrait = QQMusicArtistPortraitURL(url.absoluteString) else { return false }
+        return portrait.components.percentEncodedPath == path
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(allows(request.url) ? request : nil)
     }
 }
 
