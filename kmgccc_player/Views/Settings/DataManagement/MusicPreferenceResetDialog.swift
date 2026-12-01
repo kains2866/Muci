@@ -134,21 +134,10 @@ private final class MusicPreferenceResetDialogController: NSObject, NSWindowDele
         }
 
         let windowSize = NSSize(width: 540, height: 560)
-        let (panel, visualEffect) = AppDialogTokens.makeInsetPanel(contentSize: windowSize)
+        let (panel, surface) = AppDialogTokens.makePanel(title: "重置音乐偏好", contentSize: windowSize)
 
-        panel.title = ""
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        panel.isMovableByWindowBackground = true
-        panel.isReleasedWhenClosed = false
         panel.delegate = self
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
         panel.level = .floating
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
-
 
         let rootView = MusicPreferenceResetDialogView(
             viewModel: viewModel,
@@ -164,12 +153,11 @@ private final class MusicPreferenceResetDialogController: NSObject, NSWindowDele
         .tint(ThemeStore.shared.accentColor)
         .accentColor(ThemeStore.shared.accentColor)
         .frame(width: windowSize.width, height: windowSize.height)
-        .padding(AppDialogTokens.panelShadowInset)
 
         let hostingView = AppDialogTokens.makeHostingView(rootView: rootView)
-        hostingView.frame = visualEffect.bounds
+        hostingView.frame = surface.bounds
         hostingView.autoresizingMask = [.width, .height]
-        visualEffect.addSubview(hostingView)
+        surface.addSubview(hostingView)
 
         applyCurrentAppearance(to: panel)
 
@@ -186,12 +174,8 @@ private final class MusicPreferenceResetDialogController: NSObject, NSWindowDele
         guard let panel, !viewModel.isRunning else { return }
 
         AppDialogTokens.animatePanelOpacity(panel, to: 0) { [weak self] in
-            guard let self else { return }
-            let onClose = self.onClose
-            self.onClose = nil
-            self.panel = nil
+            guard self?.panel === panel else { return }
             panel.close()
-            onClose?()
         }
     }
 

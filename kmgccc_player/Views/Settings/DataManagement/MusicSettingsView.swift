@@ -19,8 +19,7 @@ struct MusicSettingsView: View {
     @State private var pendingLibraryRemoval: MusicLibraryBookmark?
     @State private var pendingSourceRemoval: ReferencedSourceDescriptor?
     @State private var isAddingMusic = false
-    @State private var pendingImportURLs: [URL] = []
-    @State private var isImportSourceSelectionPresented = false
+    @State private var pendingImportRequest: SettingsLibraryImportRequest?
     @State private var isSourceListExpanded = false
     @State private var isMissingListExpanded = false
     @State private var isDuplicateReviewPresented = false
@@ -127,12 +126,11 @@ struct MusicSettingsView: View {
             guard presentation != .none else { return }
             LibrarySetupPanelPresenter.present(appSession: appSession) { await reload() }
         }
-        .sheet(isPresented: $isImportSourceSelectionPresented) {
-            let urls = pendingImportURLs
+        .sheet(item: $pendingImportRequest) { request in
             LibraryImportSourceSelectionSheet(
-                entries: LibraryImportSourceEntry.makeEntries(from: urls)
+                entries: LibraryImportSourceEntry.makeEntries(from: request.urls)
             ) { entries in
-                startImport(urls: urls, playlistSourceEntries: entries)
+                startImport(request: request, playlistSourceEntries: entries)
             }
         }
         .sheet(isPresented: $isDuplicateReviewPresented) {
@@ -832,6 +830,9 @@ struct MusicSettingsView: View {
     }
 
     private func addMusicPanel() {
+        let binding = appSession.activeLibraryBinding
+        guard let session = binding.activeSession, session.libraryViewModel === libraryVM else { return }
+        let generation = binding.generation
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -840,41 +841,40 @@ struct MusicSettingsView: View {
         panel.resolvesAliases = true
         panel.treatsFilePackagesAsDirectories = false
         panel.prompt = "添加"
-        panel.begin { result in
-            guard result == .OK, !panel.urls.isEmpty else { return }
-            pendingImportURLs = panel.urls
-            isImportSourceSelectionPresented = true
+        panel.begin { [weak session] result in
+            guard result == .OK, !panel.urls.isEmpty, let session else { return }
+            let request = SettingsLibraryImportRequest(urls: panel.urls, session: session, generation: generation)
+            guard request.matches(session: binding.activeSession, generation: binding.generation) else { return }
+            pendingImportRequest = request
         }
     }
 
     private func startImport(
-        urls: [URL],
+        request: SettingsLibraryImportRequest,
         playlistSourceEntries: [LibraryImportSourceEntry]
     ) {
-        guard !urls.isEmpty else { return }
-        let selection = LibraryInitialImportSelection(
-            urls: urls,
-            playlistSourceEntries: playlistSourceEntries
-        )
-        pendingImportURLs = []
-        isAddingMusic = true
-        guard let session = appSession.activeLibraryBinding.activeSession else {
-            selection.release()
-            isAddingMusic = false
-            errorMessage = "当前没有可用的音乐资料库。"
+        let binding = appSession.activeLibraryBinding
+        guard let session = binding.activeSession,
+              request.matches(session: session, generation: binding.generation) else {
+            errorMessage = "活动资料库已变化，请重新选择要导入的音乐。"
             return
         }
-        let libraryID = session.context.id
+        let selection = LibraryInitialImportSelection(
+            urls: request.urls,
+            playlistSourceEntries: playlistSourceEntries
+        )
+        isAddingMusic = true
         Task {
             defer {
                 selection.release()
                 isAddingMusic = false
             }
+            guard request.matches(session: binding.activeSession, generation: binding.generation) else { return }
             do {
                 let result = try await session.runLibraryOperation {
                     try await session.importInitialSelection(selection)
                 }
-                guard appSession.activeLibraryBinding.context?.id == libraryID else { return }
+                guard request.matches(session: binding.activeSession, generation: binding.generation) else { return }
                 if result.isPartial {
                     appSession.uiState.showSidebarNotice(
                         "部分音乐未导入",
@@ -887,7 +887,7 @@ struct MusicSettingsView: View {
                 }
                 await reload()
             } catch {
-                guard appSession.activeLibraryBinding.context?.id == libraryID else { return }
+                guard request.matches(session: binding.activeSession, generation: binding.generation) else { return }
                 errorMessage = "未能添加所选音乐。"
                 await reload()
             }

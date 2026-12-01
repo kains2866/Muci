@@ -26,7 +26,7 @@ final class AlbumOrderingFailureDialogPresenter: NSObject, NSWindowDelegate {
         Self.activePresenter = presenter
 
         let size = NSSize(width: 560, height: 460)
-        let (panel, surface) = AppDialogTokens.makeInsetPanel(contentSize: size)
+        let (panel, surface) = AppDialogTokens.makePanel(title: "专辑排序失败", contentSize: size)
         panel.delegate = presenter
         presenter.panel = panel
 
@@ -37,7 +37,6 @@ final class AlbumOrderingFailureDialogPresenter: NSObject, NSWindowDelegate {
         )
         .environmentObject(ThemeStore.shared)
         .frame(width: size.width, height: size.height)
-        .padding(AppDialogTokens.panelShadowInset)
 
         let hostingView = AppDialogTokens.makeHostingView(rootView: rootView)
         hostingView.frame = surface.bounds

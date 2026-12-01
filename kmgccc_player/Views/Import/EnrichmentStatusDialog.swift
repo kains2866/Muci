@@ -28,7 +28,7 @@ final class EnrichmentStatusDialogPresenter: NSObject, NSWindowDelegate {
         Self.activePresenter = presenter
 
         let windowSize = NSSize(width: 560, height: 520)
-        let (panel, visualEffect) = AppDialogTokens.makeInsetPanel(contentSize: windowSize)
+        let (panel, surface) = AppDialogTokens.makePanel(title: "资料补全", contentSize: windowSize)
         panel.delegate = presenter
         presenter.panel = panel
 
@@ -37,12 +37,11 @@ final class EnrichmentStatusDialogPresenter: NSObject, NSWindowDelegate {
         }
         .environmentObject(ThemeStore.shared)
         .frame(width: windowSize.width, height: windowSize.height)
-        .padding(AppDialogTokens.panelShadowInset)
 
         let hostingView = AppDialogTokens.makeHostingView(rootView: rootView)
-        hostingView.frame = visualEffect.bounds
+        hostingView.frame = surface.bounds
         hostingView.autoresizingMask = [.width, .height]
-        visualEffect.addSubview(hostingView)
+        surface.addSubview(hostingView)
 
         AppDialogTokens.presentWithMotion(panel)
     }

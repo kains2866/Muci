@@ -54,25 +54,10 @@ final class WhatsNewWindowManager: NSObject, NSWindowDelegate, ObservableObject 
         let whatsNewView = WhatsNewView(whatsNew: whatsNew)
 
         let contentSize = NSSize(width: 520, height: 620)
-        let (panel, surface) = AppDialogTokens.makeInsetPanel(contentSize: contentSize)
+        let (panel, surface) = AppDialogTokens.makePanel(title: "", contentSize: contentSize)
 
-        panel.title = ""
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        panel.isMovableByWindowBackground = true
         panel.level = .floating
-        panel.isReleasedWhenClosed = false
         panel.delegate = self
-        panel.center()
-
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
-
-        panel.minSize = NSSize(
-            width: 480 + AppDialogTokens.panelShadowInset * 2,
-            height: 560 + AppDialogTokens.panelShadowInset * 2
-        )
 
         let themedView = whatsNewView
             .appPopupSurface()
@@ -81,7 +66,7 @@ final class WhatsNewWindowManager: NSObject, NSWindowDelegate, ObservableObject 
             .tint(ThemeStore.shared.accentColor)
             .accentColor(ThemeStore.shared.accentColor)
             .frame(width: contentSize.width, height: contentSize.height)
-            .padding(AppDialogTokens.panelShadowInset)
+            .onExitCommand { [weak self] in self?.dismiss() }
 
         let hostingView = AppDialogTokens.makeHostingView(rootView: themedView)
         hostingView.frame = surface.bounds
@@ -112,13 +97,8 @@ final class WhatsNewWindowManager: NSObject, NSWindowDelegate, ObservableObject 
     /// Dismiss the What's New window.
     func dismiss() {
         guard let window = whatsNewWindow else { return }
-        
-        WhatsNewConfig.markAsSeen()
-
         AppDialogTokens.animatePanelOpacity(window, to: 0) { [weak self] in
-            guard let self else { return }
-            self.whatsNewWindow = nil
-            self.isPresented = false
+            guard self?.whatsNewWindow === window else { return }
             window.close()
         }
     }

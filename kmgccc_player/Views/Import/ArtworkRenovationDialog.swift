@@ -17,7 +17,7 @@ final class ArtworkRenovationDialogPresenter: NSObject, NSWindowDelegate {
         activePresenter = presenter
         presenter.source = source
         let size = NSSize(width: 520, height: 400)
-        let (panel, surface) = AppDialogTokens.makeInsetPanel(contentSize: size)
+        let (panel, surface) = AppDialogTokens.makePanel(title: "资料库封面翻新", contentSize: size)
         presenter.panel = panel
         panel.delegate = presenter
         let content = ArtworkRenovationDialog(source: source) { [weak presenter] in
@@ -25,7 +25,6 @@ final class ArtworkRenovationDialogPresenter: NSObject, NSWindowDelegate {
         }
         .environmentObject(ThemeStore.shared)
         .frame(width: size.width, height: size.height)
-        .padding(AppDialogTokens.panelShadowInset)
         let hosting = AppDialogTokens.makeHostingView(rootView: content)
         hosting.frame = surface.bounds
         hosting.autoresizingMask = [.width, .height]

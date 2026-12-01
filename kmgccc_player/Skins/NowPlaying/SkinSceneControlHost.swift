@@ -34,7 +34,6 @@ struct SkinSceneControlHost<Content: View>: View {
     @State private var hitRegions = SkinSceneHitRegions()
     @State private var editingTrack: Track?
     @State private var editingExternalInfo = false
-    @State private var showingSettings = false
     @State private var detailTrack: Track?
     @State private var detailDismissID: UUID?
     @State private var deletionRequest: TrackDeletionConfirmationRequest?
@@ -180,11 +179,6 @@ struct SkinSceneControlHost<Content: View>: View {
                     onSaved: { playback.invalidateExternalPlaybackResolution(onlyOffsetChanged: $0) }
                 ).environmentObject(theme)
             }
-            .sheet(isPresented: $showingSettings, onDismiss: {
-                AppPromptCoordinator.shared.setObstruction(.settingsSheet, active: false)
-            }) {
-                SettingsView(hasActiveLibrarySession: true).environmentObject(theme)
-            }
             .onExitCommand(perform: detailTrack == nil ? nil : { detailTrack = nil })
             // In fullscreen, Esc reaches the fullscreen manager first; it asks transient
             // overlays to close before it leaves fullscreen.
@@ -286,8 +280,7 @@ struct SkinSceneControlHost<Content: View>: View {
     }
 
     private func presentSettings() {
-        AppPromptCoordinator.shared.setObstruction(.settingsSheet, active: true)
-        showingSettings = true
+        SettingsWindowPresenter.shared.present()
     }
 
     private func enterFullscreen() { FullscreenWindowManager.shared.showFullscreenPlayerInWindow() }

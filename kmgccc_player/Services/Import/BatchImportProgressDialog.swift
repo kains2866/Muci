@@ -202,39 +202,25 @@ final class BatchImportProgressDialogController: NSObject, NSWindowDelegate {
         guard presentsWindow else { return }
 
         let windowSize = NSSize(width: 600, height: 560)
-        let (panel, visualEffect) = AppDialogTokens.makeInsetPanel(contentSize: windowSize, closable: false)
+        let (panel, surface) = AppDialogTokens.makePanel(
+            title: viewModel.stage.title, contentSize: windowSize, closable: false
+        )
 
-        panel.title = ""
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        panel.isMovableByWindowBackground = true
-        panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.delegate = self
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-
-        // No `.closable` style mask, so the close button is absent; the import
-        // can only be dismissed through the in-dialog cancel/finish flow.
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
-
 
         let rootView = BatchImportProgressDialogView(
             viewModel: viewModel,
             onCancel: { [weak self] in self?.requestCancel() }
         )
         .environmentObject(ThemeStore.shared)
-            .frame(width: windowSize.width, height: windowSize.height)
-            .padding(AppDialogTokens.panelShadowInset)
+        .frame(width: windowSize.width, height: windowSize.height)
         let hostingView = AppDialogTokens.makeHostingView(rootView: rootView)
-        hostingView.frame = visualEffect.bounds
+        hostingView.frame = surface.bounds
         hostingView.autoresizingMask = [.width, .height]
-        visualEffect.addSubview(hostingView)
+        surface.addSubview(hostingView)
 
         AppDialogTokens.presentWithMotion(panel)
         self.panel = panel

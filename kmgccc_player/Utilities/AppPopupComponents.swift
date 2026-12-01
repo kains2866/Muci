@@ -118,14 +118,6 @@ private struct AppPopupAppearance: ViewModifier {
                 )
             )
             .foregroundStyle(primaryColor ?? colors.primaryColor)
-            .overlay(alignment: .topLeading) {
-                AppDialogWindowDragRegion()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: style.padding)
-                    .padding(.trailing, style.closeMarginTrailing + style.closeButtonSize)
-                    .allowsWindowActivationEvents(true)
-                    .accessibilityHidden(true)
-            }
     }
 }
 

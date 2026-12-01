@@ -78,7 +78,7 @@ private final class LibrarySetupPanelController: NSObject, NSWindowDelegate {
     func show() {
         didFinishClosing = false
         let size = NSSize(width: 500, height: 430)
-        let result = AppDialogTokens.makeInsetPanel(contentSize: size)
+        let result = AppDialogTokens.makePanel(title: "选择资料库", contentSize: size)
         let panel = result.panel
         panel.delegate = self
         let root = LibrarySetupFlow(
@@ -95,14 +95,13 @@ private final class LibrarySetupPanelController: NSObject, NSWindowDelegate {
         .environmentObject(appSession)
         .environmentObject(ThemeStore.shared)
         .frame(width: size.width, height: size.height)
-        .padding(AppDialogTokens.panelShadowInset)
         .onChange(of: appSession.librarySetupFlow.presentation) { _, presentation in
             if presentation == .none { self.close() }
         }
         let hosting = AppDialogTokens.makeHostingView(rootView: root)
-        hosting.frame = result.effectView.bounds
+        hosting.frame = result.content.bounds
         hosting.autoresizingMask = [.width, .height]
-        result.effectView.addSubview(hosting)
+        result.content.addSubview(hosting)
         self.panel = panel
         AppDialogTokens.presentWithMotion(panel)
     }
@@ -114,10 +113,10 @@ private final class LibrarySetupPanelController: NSObject, NSWindowDelegate {
         panel?.makeKeyAndOrderFront(nil)
     }
     func close() {
-        finishClosing()
+        finishClosing(windowIsClosing: false)
     }
 
-    private func finishClosing() {
+    private func finishClosing(windowIsClosing: Bool) {
         guard !didFinishClosing else { return }
         didFinishClosing = true
         appSession.librarySetupFlow.dismiss()
@@ -127,9 +126,11 @@ private final class LibrarySetupPanelController: NSObject, NSWindowDelegate {
         // the delegate first, explicitly order the panel out, then close it;
         // this makes the imperative window lifecycle independent of view diffing.
         let panel = self.panel
-        panel?.delegate = nil
-        panel?.orderOut(nil)
-        panel?.close()
+        if !windowIsClosing {
+            panel?.delegate = nil
+            panel?.orderOut(nil)
+            panel?.close()
+        }
         self.panel = nil
 
         let callback = onClose
@@ -138,10 +139,10 @@ private final class LibrarySetupPanelController: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        true
+        sender.attachedSheet == nil
     }
 
     func windowWillClose(_ notification: Notification) {
-        finishClosing()
+        finishClosing(windowIsClosing: true)
     }
 }

@@ -40,7 +40,7 @@ struct SidebarView: View {
     @Environment(\.motionPolicy) private var configuredMotionPolicy
     @ObservedObject private var updateCoordinator = UpdateCoordinator.shared
 
-    @State private var showSettings = false
+    @ObservedObject private var settingsWindow = SettingsWindowPresenter.shared
     @State private var showCrashReportSettingsTip = false
     @State private var crashReportTipTask: Task<Void, Never>?
     @State private var showingPlaylistSheet = false
@@ -65,8 +65,6 @@ struct SidebarView: View {
     @State private var appearanceRotateTrigger = 0
     @State private var scrollFadeState = ScrollEdgeFadeState()
     @State private var showingLibraryImportStatus = false
-    @State private var settingsInitialCategory: SettingsCategory?
-    @State private var settingsInitialAnchor: String?
     @State private var updateReleaseNotesToShow: UpdateReleaseNotesNotice?
 
     private let scrollFadeHeight: CGFloat = 28
@@ -552,28 +550,6 @@ struct SidebarView: View {
             if !isPresented {
                 AppPromptCoordinator.shared.finishTip(.automaticCrashReports)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .presentSettingsFromMenu)) { _ in
-            openSettings()
-        }
-        .sheet(isPresented: $showSettings, onDismiss: {
-            AppPromptCoordinator.shared.setObstruction(.settingsSheet, active: false)
-        }) {
-            SettingsView(
-                hasActiveLibrarySession: true,
-                initialCategory: settingsInitialCategory,
-                initialAnchor: settingsInitialAnchor
-            )
-                .environment(settings)
-                .environment(uiState)
-                .environment(libraryVM)
-                .environment(playerVM)
-                .environment(playbackCoordinator)
-                .environment(lyricsVM)
-                .environment(ledMeterProvider)
-                .environment(cacheServices)
-                .environmentObject(appSession)
-                .environmentObject(themeStore)
         }
         .sheet(item: $uiState.pendingAudioAreaChoice) { request in
             AudioProgramAreaChoiceView(request: request)
@@ -1117,11 +1093,8 @@ struct SidebarView: View {
     }
 
     private func openSettings(category: SettingsCategory?, anchor: String?) {
-        settingsInitialCategory = category
-        settingsInitialAnchor = anchor
-        AppPromptCoordinator.shared.setObstruction(.settingsSheet, active: true)
         settingsRotateTrigger += 1
-        showSettings = true
+        settingsWindow.present(category: category, anchor: anchor)
     }
 
     /// Routes a notice action to the place that can resolve it. Notices
@@ -1157,7 +1130,7 @@ struct SidebarView: View {
     private var canAnchorCrashReportSettingsTip: Bool {
         CrashReportPreferences.isReporterEnabled
             && settings.sidebarSetBarConfiguration.items.contains(where: { $0.kind == .settings })
-            && !showSettings
+            && !settingsWindow.isPresented
             && !showingPlaylistSheet
             && !showCrashReportSettingsTip
     }

@@ -170,6 +170,7 @@ struct KmgcccPlayerApp: App {
             initialLibraryContext: initialLibraryContext
         )
         _appSession = StateObject(wrappedValue: appSessionHost)
+        SettingsWindowPresenter.shared.appSession = appSessionHost
         AppDelegate.playbackCommandHandler = { [weak appSessionHost] command in
             guard let appSessionHost else { return }
             Task { @MainActor in
@@ -199,15 +200,11 @@ struct KmgcccPlayerApp: App {
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
         .commands {
-            // 0. 设置入口复用主窗口中的设置弹窗。
             CommandGroup(replacing: .appSettings) {
                 Button(NSLocalizedString("menu.settings", comment: "Settings")) {
                     Task { @MainActor in
                         await appSession.setupIfNeeded()
-                        _ = AppKitMainSplitWindowController.reveal(appSession: appSession)
-                        DispatchQueue.main.async {
-                            NotificationCenter.default.post(name: .presentSettingsFromMenu, object: nil)
-                        }
+                        SettingsWindowPresenter.shared.present()
                     }
                 }
                 .keyboardShortcut(",", modifiers: .command)
@@ -391,5 +388,4 @@ extension Notification.Name {
     static let toggleQueuePanel = Notification.Name("kmgccc_player.toggleQueuePanel")
     static let playbackModeChanged = Notification.Name("kmgccc_player.playbackModeChanged")
     static let dockProgressVisibilityChanged = Notification.Name("kmgccc_player.dockProgressVisibilityChanged")
-    static let presentSettingsFromMenu = Notification.Name("kmgccc_player.presentSettingsFromMenu")
 }

@@ -15,39 +15,34 @@ import SwiftUI
 @MainActor
 struct SettingsView: View {
     var hasActiveLibrarySession = false
-    var initialCategory: SettingsCategory?
-    var initialAnchor: String?
+    var onRequestClose: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppSettings.self) private var settings
     @EnvironmentObject private var appSession: AppSessionHost
     @EnvironmentObject private var themeStore: ThemeStore
+    @ObservedObject private var windowPresenter = SettingsWindowPresenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionTokens) private var motionTokens
     @Environment(\.motionPolicy) private var configuredMotionPolicy
 
     // MARK: - Navigation State
 
-    @State private var selection: SettingsCategory
+    @State private var selection: SettingsCategory = .general
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var subpagePath: [SettingsSubpage] = []
     @State private var searchText = ""
     @State private var selectedSearchResultID: String?
     @State private var searchRequest: SettingsSearchRequest?
-    /// Applied only after the sheet closes: switching the app appearance while
-    /// SwiftUI is still drawing this sheet leaves it in a mixed state.
+    /// Apply the appearance after Settings closes to avoid a mixed appearance during dismissal.
     @State private var pendingAppearanceMode: AppSettings.AppearanceMode?
 
     init(
         hasActiveLibrarySession: Bool = false,
-        initialCategory: SettingsCategory? = nil,
-        initialAnchor: String? = nil
+        onRequestClose: @escaping () -> Void = {}
     ) {
         self.hasActiveLibrarySession = hasActiveLibrarySession
-        self.initialCategory = initialCategory
-        self.initialAnchor = initialAnchor
-        _selection = State(initialValue: initialCategory ?? .general)
+        self.onRequestClose = onRequestClose
     }
 
     private var currentSubpage: SettingsSubpage? { subpagePath.last }
@@ -134,21 +129,15 @@ struct SettingsView: View {
         }
         .navigationSplitViewStyle(.prominentDetail)
         .appPopupAppearance()
-        .presentationCornerRadius(AppPopupStyle().cornerRadius)
         .tint(themeStore.accentColor)
         .accentColor(themeStore.accentColor)
-        .overlay(alignment: .topTrailing) {
-            settingsCloseButton
-                .padding(.top, AppPopupStyle().closeMarginTop)
-                .padding(.trailing, AppPopupStyle().closeMarginTrailing)
-        }
         .onExitCommand {
             if !searchText.isEmpty {
                 searchText = ""
             } else if currentSubpage != nil {
                 navigateToSubpage(nil)
             } else {
-                dismiss()
+                onRequestClose()
             }
         }
         .onChange(of: selection) { _, _ in
@@ -158,7 +147,7 @@ struct SettingsView: View {
         }
         .onChange(of: appSession.isLibraryRepairPresented) { _, isPresented in
             if isPresented {
-                dismiss()
+                windowPresenter.dismissForLibraryRepair()
             }
         }
         .onChange(of: searchText) { _, value in
@@ -170,22 +159,19 @@ struct SettingsView: View {
         .frame(minWidth: 760, minHeight: 680)
         .scrollContentBackground(.hidden)
         .background(ThemedBaseBackgroundColorView())
-        .background(SettingsWindowMarkerView())
         .dismissTextEditingOnOutsideClick()
         .environment(\.fullscreenSettingsPresentationStyle, .settingsWindow)
         .environment(\.settingsAppForegroundColors, appForegroundColors)
         .foregroundStyle(appForegroundColors.primary)
         .onAppear {
             settings.fullscreen.normalizeConfiguration()
-            if let initialAnchor {
-                // Deep link from a sidebar notice: select the requested tab
-                // and reuse the search-anchor scroll path.
-                subpagePath = []
-                searchRequest = SettingsSearchRequest(
-                    category: selection,
-                    tab: nil,
-                    anchor: initialAnchor
-                )
+        }
+        .onChange(of: windowPresenter.destination, initial: true) { _, destination in
+            guard let destination else { return }
+            subpagePath = []
+            selection = destination.category ?? selection
+            searchRequest = destination.anchor.map { anchor in
+                SettingsSearchRequest(category: selection, tab: nil, anchor: anchor)
             }
         }
         .onDisappear {
@@ -394,10 +380,6 @@ struct SettingsView: View {
     }
 
 
-
-    private var settingsCloseButton: some View {
-        AppPopupCloseButton { dismiss() }
-    }
 
     private var settingsBackButton: some View {
         Button {

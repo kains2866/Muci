@@ -1,0 +1,177 @@
+import AppKit
+import Combine
+import Darwin
+import SwiftUI
+
+@main
+struct PopupWindowChromeRegressionTests {
+    @MainActor
+    static func main() {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let panel = AppPopupWindowChrome.makeUtilityPanel(
+            title: "Test utility",
+            contentSize: NSSize(width: 500, height: 430),
+            closable: true
+        )
+        let protectedPanel = AppPopupWindowChrome.makeUtilityPanel(
+            title: "Test progress",
+            contentSize: NSSize(width: 600, height: 560),
+            closable: false
+        )
+        let settings = AppPopupWindowChrome.makeSettingsWindow(title: "Test settings")
+        let mainWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        mainWindow.isReleasedWhenClosed = false
+        let standardCloseAction = mainWindow.standardWindowButton(.closeButton)?.action
+        var failures: [String] = []
+
+        func check(_ condition: Bool, _ message: String) {
+            if !condition { failures.append(message) }
+        }
+
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            for window in [panel, settings] {
+                window.appearance = NSAppearance(named: appearance)
+                let close = window.standardWindowButton(.closeButton)
+                check(close?.isHidden == false && close?.isEnabled == true,
+                      "\(window.title) has a native Close button in \(appearance.rawValue)")
+                check(standardCloseAction != nil && close?.action == standardCloseAction,
+                      "\(window.title) uses the standard close action")
+                check(window.contentLayoutRect.height < window.frame.height,
+                      "\(window.title) reserves a title-bar band")
+                if let close {
+                    let bounds = close.convert(close.bounds, to: nil)
+                    check(bounds.midX < window.frame.width / 2 && bounds.midY > window.contentLayoutRect.maxY,
+                          "\(window.title) keeps Close above and to the left of the content")
+                }
+            }
+        }
+
+        check(panel.contentView?.bounds.size == NSSize(width: 500, height: 430),
+              "Utility chrome preserves the requested content size")
+        check(!panel.styleMask.contains(.miniaturizable) && !panel.styleMask.contains(.resizable),
+              "Fixed utilities do not support minimize or zoom")
+        check(panel.standardWindowButton(.miniaturizeButton)?.isEnabled != true &&
+              panel.standardWindowButton(.zoomButton)?.isEnabled != true,
+              "The unsupported utility controls are disabled")
+        check(!protectedPanel.styleMask.contains(.closable),
+              "The import progress panel can only dismiss through its own workflow")
+        check(protectedPanel.standardWindowButton(.closeButton)?.isEnabled != true,
+              "Native Close is disabled for import progress")
+        check(settings.styleMask.contains(.resizable) && settings.contentMinSize == NSSize(width: 760, height: 680),
+              "Settings supports resizing and preserves its minimum content size")
+        check(settings.collectionBehavior.contains(.fullScreenAuxiliary),
+              "Settings supports the fullscreen player entry point")
+        check(settings.canBecomeKey && !settings.canBecomeMain,
+              "Settings can receive keyboard input while preserving the main window")
+
+        let mainDelegate = CloseObserver()
+        let panelDelegate = CloseObserver()
+        mainWindow.delegate = mainDelegate
+        panel.delegate = panelDelegate
+
+        panelDelegate.allowsClose = false
+        panel.standardWindowButton(.closeButton)?.performClick(nil)
+        check(panelDelegate.requests == 1 && panelDelegate.closes == 0,
+              "Native Close consults a utility panel's dismissal guard")
+
+        panelDelegate.allowsClose = true
+        panel.performClose(nil)
+        check(panelDelegate.requests == 2 && panelDelegate.closes == 1,
+              "Native Close runs the utility panel's cleanup once")
+        check(mainDelegate.requests == 0 && mainDelegate.closes == 0,
+              "Closing a utility panel does not request closing the main window")
+
+        var appeared = false
+        var disappeared = false
+        settings.contentView = NSHostingView(rootView: Text("Settings test")
+            .onAppear { appeared = true }
+            .onDisappear { disappeared = true })
+        settings.orderFront(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        settings.performClose(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        check(appeared && disappeared, "Native Close runs the Settings SwiftUI dismissal lifecycle")
+
+        let sessionA = NSObject()
+        let sessionB = NSObject()
+        let request = SettingsLibraryImportRequest(
+            urls: [URL(fileURLWithPath: "/Music/pending-import")],
+            session: sessionA,
+            generation: 7
+        )
+        check(request.matches(session: sessionA, generation: 7),
+              "The import can proceed in its original session")
+        check(!request.matches(session: sessionB, generation: 7),
+              "The import cannot target a different session")
+        check(!request.matches(session: sessionA, generation: 8),
+              "The import cannot survive a generation change")
+        check(!request.matches(session: nil, generation: 8),
+              "The import cannot proceed after session release")
+
+        let library = TestLibraryBinding()
+        let retainedSettings = AppPopupWindowChrome.makeSettingsWindow(title: "Library switch test")
+        let retainedDelegate = CloseObserver()
+        retainedSettings.delegate = retainedDelegate
+        let observation = AppPopupWindowChrome.closeSettingsOnLibraryRelease(
+            retainedSettings, generation: library.$generation
+        )
+        retainedSettings.orderFront(nil)
+        library.isPreparing = true
+        library.isPreparing = false
+        check(retainedSettings.isVisible && retainedDelegate.closes == 0,
+              "Failed preparation leaves the original Settings window open")
+
+        let importSheet = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        importSheet.isReleasedWhenClosed = false
+        var sheetResult: NSApplication.ModalResponse?
+        retainedSettings.beginSheet(importSheet) { sheetResult = $0 }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        check(retainedSettings.attachedSheet === importSheet, "The import confirmation is attached before release")
+        retainedDelegate.allowsClose = false
+        library.generation += 1
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        check(sheetResult == .cancel && retainedSettings.attachedSheet == nil,
+              "Releasing the library cancels the attached confirmation")
+        check(!retainedSettings.isVisible && retainedDelegate.closes == 1,
+              "Releasing the library closes its Settings window once")
+        withExtendedLifetime(observation) {}
+
+        if !failures.isEmpty {
+            failures.forEach { print("FAIL: \($0)") }
+            exit(EXIT_FAILURE)
+        }
+        print("Popup window chrome regression passed")
+    }
+}
+
+@MainActor
+private final class TestLibraryBinding {
+    @Published var generation: UInt64 = 7
+    @Published var isPreparing = false
+}
+
+@MainActor
+private final class CloseObserver: NSObject, NSWindowDelegate {
+    var allowsClose = true
+    var requests = 0
+    var closes = 0
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        requests += 1
+        return allowsClose
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        closes += 1
+    }
+}
