@@ -21,7 +21,7 @@ enum AppPopupWindowChrome {
         let size = NSSize(width: 760, height: 680)
         let window = SettingsPopupPanel(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .resizable],
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )

@@ -69,6 +69,25 @@ struct PopupWindowChromeRegressionTests {
         check(settings.canBecomeKey && !settings.canBecomeMain,
               "Settings can receive keyboard input while preserving the main window")
 
+        let splitView = NSHostingView(rootView: NavigationSplitView {
+            Text("Categories")
+        } detail: {
+            Text("General")
+        })
+        splitView.sizingOptions = []
+        settings.contentView = splitView
+        settings.orderFront(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        check(settings.toolbar?.items.contains { item in
+            item.itemIdentifier == .toggleSidebar || item.itemIdentifier.rawValue.hasSuffix(".toggleSidebar")
+        } == true, "Settings offers the native sidebar toggle")
+        check(splitView.convert(splitView.bounds, to: nil).maxY == settings.frame.height,
+              "Settings hosts the split view through the native title bar so it can apply the toolbar inset once")
+        if let close = settings.standardWindowButton(.closeButton) {
+            check(close.convert(close.bounds, to: nil).midY > settings.contentLayoutRect.maxY,
+                  "Settings keeps the traffic lights above the split view content layout")
+        }
+
         let mainDelegate = CloseObserver()
         let panelDelegate = CloseObserver()
         mainWindow.delegate = mainDelegate
