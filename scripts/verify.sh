@@ -179,7 +179,7 @@ POPUP_CHROME_EXECUTABLE="$WORK_DIR/popup-window-chrome-regression"
 DEBUG_PRODUCTS="$DERIVED_DATA/Build/Products/Debug"
 run_step "Popup window chrome regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor -profile-generate \
-    -I "$DEBUG_PRODUCTS" "$DEBUG_PRODUCTS/MotionKit.o" \
+    -I "$DEBUG_PRODUCTS" "$DEBUG_PRODUCTS/MotionKit.o" "$DEBUG_PRODUCTS/PopupKit.o" \
     "$ROOT/kmgccc_player/AppKit/AppPopupWindowChrome.swift" \
     "$ROOT/kmgccc_player/Views/Settings/DataManagement/SettingsLibraryImportRequest.swift" \
     "$ROOT/kmgccc_player/Views/Settings/SettingsSplitView.swift" \
@@ -198,6 +198,15 @@ run_step "Library completion selection regression" 180 \
     "$ROOT/Tests/LibraryCompletionSelectionRegressionTests.swift" \
     -o "$LIBRARY_COMPLETION_EXECUTABLE"
 run_step "Library completion selection regression execution" 60 "$LIBRARY_COMPLETION_EXECUTABLE"
+
+ENRICHMENT_ROW_ORDER_EXECUTABLE="$WORK_DIR/enrichment-row-order-regression"
+run_step "Enrichment progress row order regression" 120 \
+  xcrun swiftc -swift-version 6 -parse-as-library -O \
+    "$ROOT/kmgccc_player/Services/Import/LibraryCompletionOptions.swift" \
+    "$ROOT/kmgccc_player/Services/Import/ImportEnrichmentRowSnapshot.swift" \
+    "$ROOT/Tests/ImportEnrichmentRowOrderRegressionTests.swift" \
+    -o "$ENRICHMENT_ROW_ORDER_EXECUTABLE"
+run_step "Enrichment progress row order regression execution" 60 "$ENRICHMENT_ROW_ORDER_EXECUTABLE"
 
 # Standalone regressions compile one or two sources directly so library and telemetry
 # rules stay honest without dragging the SwiftData/AppKit app target in.

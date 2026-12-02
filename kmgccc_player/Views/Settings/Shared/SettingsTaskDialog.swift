@@ -14,6 +14,7 @@ struct SettingsTaskDialog<Content: View, Footer: View>: View {
     let systemImage: String
     let iconColor: Color
     let floatsActions: Bool
+    let rendersSurface: Bool
     let onClose: (() -> Void)?
     private let content: Content
     private let footer: Footer
@@ -24,6 +25,7 @@ struct SettingsTaskDialog<Content: View, Footer: View>: View {
         systemImage: String,
         iconColor: Color,
         floatsActions: Bool = false,
+        rendersSurface: Bool = true,
         onClose: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content,
         @ViewBuilder footer: () -> Footer
@@ -33,6 +35,7 @@ struct SettingsTaskDialog<Content: View, Footer: View>: View {
         self.systemImage = systemImage
         self.iconColor = iconColor
         self.floatsActions = floatsActions
+        self.rendersSurface = rendersSurface
         self.onClose = onClose
         self.content = content()
         self.footer = footer()
@@ -41,7 +44,8 @@ struct SettingsTaskDialog<Content: View, Footer: View>: View {
     var body: some View {
         AppPopupFrame(
             title: title, subtitle: subtitle, systemImage: systemImage,
-            onClose: onClose, showsFooter: !floatsActions, showsCloseButton: false, accent: iconColor
+            onClose: onClose, showsFooter: !floatsActions, showsCloseButton: false,
+            rendersSurface: rendersSurface, accent: iconColor
         ) {
             if floatsActions {
                 AppPopupScrollRegion {

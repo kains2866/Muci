@@ -56,7 +56,8 @@ final class EnrichmentStatusDialogPresenter: NSObject, NSWindowDelegate {
     }
 }
 
-private struct EnrichmentStatusDialogView: View {
+struct EnrichmentStatusDialogView: View {
+    let rendersSurface = false
     let service: ImportEnrichmentService
     let onClose: () -> Void
 
@@ -71,6 +72,7 @@ private struct EnrichmentStatusDialogView: View {
             systemImage: "arrow.down.circle",
             iconColor: themeStore.accentColor,
             floatsActions: true,
+            rendersSurface: rendersSurface,
             onClose: onClose
         ) {
             VStack(alignment: .leading, spacing: 12) {

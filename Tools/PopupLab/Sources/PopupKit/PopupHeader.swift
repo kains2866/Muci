@@ -40,8 +40,6 @@ public struct PopupHeader<Accessory: View>: View {
             title: title, titleSize: style.titleSize,
             subtitle: subtitle, subtitleSize: style.bodySize,
             titleBodySpacing: style.titleBodySpacing, spacing: style.headerSpacing,
-            hasIcon: style.showsIcon && systemImage != nil,
-            hasClose: hasAccessory || (style.showsCloseButton && onClose != nil),
             contentInset: style.padding,
             closeTop: style.closeMarginTop, closeTrailing: style.closeMarginTrailing
         ) {
@@ -50,21 +48,29 @@ public struct PopupHeader<Accessory: View>: View {
                     .font(.system(size: style.iconSize, weight: .medium))
                     .foregroundStyle(palette.accent)
                     .accessibilityHidden(true)
+                    .layoutValue(key: PopupHeaderRole.self, value: .icon)
             }
             Text(title)
                 .font(.system(size: style.titleSize, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
                 .fixedSize(horizontal: false, vertical: true)
+                .layoutValue(key: PopupHeaderRole.self, value: .title)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.system(size: style.bodySize))
                     .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .layoutValue(key: PopupHeaderRole.self, value: .subtitle)
             }
             if hasAccessory {
-                accessory
+                ViewThatFits(in: .horizontal) {
+                    HStack { accessory }
+                    VStack(alignment: .trailing) { accessory }
+                }
+                .layoutValue(key: PopupHeaderRole.self, value: .accessory)
             } else if style.showsCloseButton, let onClose {
                 PopupCloseButton(action: onClose)
+                    .layoutValue(key: PopupHeaderRole.self, value: .accessory)
             }
         }
     }
