@@ -54,7 +54,8 @@ actor QQMusicCoverService {
         duration: Double? = nil,
         limit: Int = CoverLookupConfiguration.qqMusicCandidateLimit,
         stopAtTarget: Bool = false,
-        manualSuggestions: Bool = false
+        manualSuggestions: Bool = false,
+        cancelsWithCaller: Bool = false
     ) async throws -> [CoverCandidate] {
         let query = CoverQuery(
             title: trimmed(title),
@@ -76,7 +77,9 @@ actor QQMusicCoverService {
         }
 
         let startedAt = Date()
-        let rawCandidates = try await fetchRawCandidates(for: query, cancelsWithCaller: stopAtTarget || manualSuggestions)
+        let rawCandidates = try await fetchRawCandidates(
+            for: query, cancelsWithCaller: cancelsWithCaller || stopAtTarget || manualSuggestions
+        )
 
         var scored: [(candidate: QQMusicArtworkCandidate, confidence: Double)] = []
         for candidate in rawCandidates {

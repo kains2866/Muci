@@ -333,3 +333,14 @@
 "artist_metadata.match.empty" = "%@ 没有找到可补全的资料。";
 "artist_metadata.match.failed" = "%@ 检索失败。";
 "artist_metadata.match.qqmusic" = "QQ 音乐";
+"batch_completion.title" = "批量补全歌曲信息";
+"batch_completion.selection" = "已选 %lld 首歌曲";
+"batch_completion.metadata" = "歌曲资料和封面";
+"batch_completion.metadata_detail" = "检查专辑、流派、语言、厂牌、发行日期和缺失封面。";
+"batch_completion.lyrics" = "歌词";
+"batch_completion.lyrics_detail" = "为允许自动获取且没有歌词的歌曲查找歌词。";
+"batch_completion.eligible" = "%lld 首歌曲有可补全的缺项。已手动编辑的字段会保留。";
+"batch_completion.progress" = "已处理 %1$lld / %2$lld 首";
+"batch_completion.unmatched" = "未匹配 %lld 首";
+"batch_completion.ambiguous" = "匹配不确定 %lld 首";
+"batch_completion.failed" = "查询失败 %lld 首";

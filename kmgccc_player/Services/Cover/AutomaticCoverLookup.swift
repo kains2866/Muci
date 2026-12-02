@@ -15,7 +15,10 @@ nonisolated enum AutomaticCoverLookup {
         var failed: Bool
     }
 
-    static func select(providers: [Provider], fallbackDelay: Duration = .milliseconds(600)) async throws -> CoverCandidate? {
+    static func select(
+        providers: [Provider], fallbackDelay: Duration = .milliseconds(600),
+        accepting: @escaping @Sendable (CoverCandidate) -> Bool = { _ in true }
+    ) async throws -> CoverCandidate? {
         try Task.checkCancellation()
         return try await withThrowingTaskGroup(of: Batch.self) { group in
             for provider in providers {
@@ -36,7 +39,7 @@ nonisolated enum AutomaticCoverLookup {
             var failed = false
             while let batch = try await group.next() {
                 try Task.checkCancellation()
-                candidates += batch.candidates
+                candidates += batch.candidates.filter(accepting)
                 failed = failed || batch.failed
                 if let ready = CoverCandidateSorter.bestAutomaticCandidate(from: candidates.filter(\.meetsAutomaticTarget)) {
                     group.cancelAll()
@@ -49,8 +52,10 @@ nonisolated enum AutomaticCoverLookup {
         }
     }
 
-    static func search(title: String?, artist: String, album: String, duration: Double?,
-                       qqMusic: QQMusicCoverService) async throws -> CoverCandidate? {
+    static func search(
+        title: String?, artist: String, album: String, duration: Double?,
+        qqMusic: QQMusicCoverService, requiresMatchedAlbum: Bool = false
+    ) async throws -> CoverCandidate? {
         // 未知艺人 / 群星 / 未知专辑 are not identities providers can match.
         let seedArtist = LibraryNormalization.searchSeedArtist(artist)
         let seedAlbum = LibraryNormalization.searchSeedAlbum(album)
@@ -64,25 +69,35 @@ nonisolated enum AutomaticCoverLookup {
         }
         providers.append(Provider(source: .qqmusic, timeout: CoverLookupConfiguration.qqMusicCandidatesTimeout) {
             do {
-                return try await qqMusic.searchCoverCandidates(title: title, artist: seedArtist, album: seedAlbum, duration: duration,
-                    limit: CoverLookupConfiguration.qqMusicCandidateLimit, stopAtTarget: true)
+                return try await qqMusic.searchCoverCandidates(
+                    title: title, artist: seedArtist, album: seedAlbum, duration: duration,
+                    limit: CoverLookupConfiguration.qqMusicCandidateLimit, stopAtTarget: !requiresMatchedAlbum,
+                    cancelsWithCaller: true
+                )
             } catch QQMusicCoverError.noResults { return [] }
         })
         if hasAlbum {
             providers.append(Provider(source: .netease, timeout: CoverLookupConfiguration.netEaseCandidatesTimeout) {
                 let service = await NetEaseCoverService()
-                do { return try await service.searchCoverCandidates(artist: seedArtist, album: seedAlbum, stopAtTarget: true) }
+                do { return try await service.searchCoverCandidates(artist: seedArtist, album: seedAlbum, stopAtTarget: !requiresMatchedAlbum) }
                 catch NetEaseCoverError.noResults { return [] }
             })
         }
-        if hasAlbum && hasArtist {
+        if hasAlbum && hasArtist && !requiresMatchedAlbum {
             providers.append(Provider(source: .sacad, timeout: CoverLookupConfiguration.sacadTimeout) {
                 let data = try await CoverDownloadService.downloadCoverData(artist: seedArtist, album: seedAlbum, size: 1200)
                 return [CoverCandidate(imageData: data, source: .sacad, sourceItemId: "\(seedArtist):\(seedAlbum)",
                                        matchedArtist: seedArtist, matchedAlbum: seedAlbum)]
             })
         }
-        return try await select(providers: providers)
+        return try await select(providers: providers) { candidate in
+            guard requiresMatchedAlbum else { return true }
+            let albumKey = ExternalPlaybackTextNormalizer.normalizedKey(seedAlbum)
+            let artistKey = ExternalPlaybackTextNormalizer.normalizedKey(seedArtist)
+            return !albumKey.isEmpty && !artistKey.isEmpty
+                && ExternalPlaybackTextNormalizer.normalizedKey(candidate.matchedAlbum) == albumKey
+                && ExternalPlaybackTextNormalizer.normalizedKey(candidate.matchedArtist) == artistKey
+        }
     }
 
     static func appleCandidates(provider: String, title: String?, artist: String, album: String, duration: Double?) async throws -> [CoverCandidate] {

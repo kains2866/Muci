@@ -1,3 +1,5 @@
+import Foundation
+
 nonisolated struct LibraryCompletionOptions: Equatable, Sendable {
     var fillMetadata = true
     var fillLyrics = true
@@ -10,6 +12,73 @@ nonisolated struct LibraryCompletionOptions: Equatable, Sendable {
         if fillLyrics { parts.insert(.lyrics) }
         if fillMotionArtwork { parts.insert(.motionArtwork) }
         return parts
+    }
+
+    var selectedTrackParts: Set<ImportEnrichmentPart> {
+        requestedParts.intersection([.cover, .trackMetadata, .lyrics])
+    }
+}
+
+nonisolated struct SelectedTrackCompletionSnapshot: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let totalCount: Int
+    let completedCount: Int
+    let isRunning: Bool
+    let isCancelled: Bool
+    private let findings: [UUID: [ImportEnrichmentPart: SelectedCompletionPartResult]]
+
+    init(
+        id: UUID, totalCount: Int, completedCount: Int = 0, isRunning: Bool = true,
+        isCancelled: Bool = false, findings: [UUID: [ImportEnrichmentPart: SelectedCompletionPartResult]] = [:]
+    ) {
+        self.id = id
+        self.totalCount = totalCount
+        self.completedCount = completedCount
+        self.isRunning = isRunning
+        self.isCancelled = isCancelled
+        self.findings = findings
+    }
+
+    var unmatched: [UUID: Set<ImportEnrichmentPart>] { parts(with: .unmatched) }
+    var ambiguous: [UUID: Set<ImportEnrichmentPart>] { parts(with: .ambiguous) }
+    var failed: [UUID: Set<ImportEnrichmentPart>] { parts(with: .failed) }
+    var unresolvedTrackIDs: Set<UUID> { Set(unmatched.keys).union(ambiguous.keys).union(failed.keys) }
+
+    private func parts(with result: SelectedCompletionPartResult) -> [UUID: Set<ImportEnrichmentPart>] {
+        findings.compactMapValues { parts in
+            let matching = Set(parts.compactMap { $0.value == result ? $0.key : nil })
+            return matching.isEmpty ? nil : matching
+        }
+    }
+}
+
+nonisolated enum SelectedCompletionPartResult: Equatable, Sendable {
+    case completed, skipped, unmatched, ambiguous, failed
+}
+
+nonisolated struct SelectedCompletionMatchCandidate {
+    enum Decision: Equatable {
+        case match(Int), ambiguous, unmatched
+    }
+
+    let recording: String
+    let score: Double
+
+    static func choose(_ candidates: [Self], minimumScore: Double) -> Decision {
+        let sorted = candidates.indices.sorted {
+            let left = candidates[$0].score
+            let right = candidates[$1].score
+            return left == right ? $0 < $1 : left > right
+        }
+        guard let bestIndex = sorted.first else { return .unmatched }
+        let best = candidates[bestIndex]
+        guard best.score >= minimumScore else { return .ambiguous }
+        let hasCloseCompetitor = sorted.dropFirst().contains { index in
+            let other = candidates[index]
+            return other.recording != best.recording && other.score >= minimumScore
+                && best.score - other.score <= 5
+        }
+        return hasCloseCompetitor ? .ambiguous : .match(bestIndex)
     }
 }
 
