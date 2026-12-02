@@ -182,6 +182,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if volume != presentation.volume {
                     playbackCoordinator.setVolume(volume)
                 }
+                if let window, window === AppKitMainSplitWindowController.mainWindow {
+                    NotificationCenter.default.post(name: .keyboardVolumeDidAdjust, object: window)
+                }
                 return nil
             default:
                 return event

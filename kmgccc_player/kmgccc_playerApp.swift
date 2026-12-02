@@ -384,6 +384,7 @@ private struct AppInfoCommands: Commands {
 
 extension Notification.Name {
     static let playbackTrackDidChange = Notification.Name("kmgccc_player.playbackTrackDidChange")
+    static let keyboardVolumeDidAdjust = Notification.Name("kmgccc_player.keyboardVolumeDidAdjust")
     static let libraryTrackDidUpdate = Notification.Name("kmgccc_player.libraryTrackDidUpdate")
     static let toggleQueuePanel = Notification.Name("kmgccc_player.toggleQueuePanel")
     static let playbackModeChanged = Notification.Name("kmgccc_player.playbackModeChanged")
