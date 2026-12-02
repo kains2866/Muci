@@ -149,6 +149,16 @@ nonisolated enum LibraryNormalization {
         artistCanonicalNames(for: track).contains(canonicalName)
     }
 
+    static func firstArtistTracks(_ canonicalName: String, in tracks: [Track], limit: Int) -> [Track] {
+        guard limit > 0 else { return [] }
+        var matches: [Track] = []
+        for track in tracks where containsArtist(canonicalName, in: track) {
+            matches.append(track)
+            if matches.count == limit { break }
+        }
+        return matches
+    }
+
     static func containsArtist(_ canonicalName: String, in value: String?) -> Bool {
         artistCanonicalNames(value).contains(canonicalName)
     }

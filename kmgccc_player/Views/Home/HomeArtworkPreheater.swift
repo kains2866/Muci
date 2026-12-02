@@ -214,9 +214,7 @@ final class HomeArtworkPreheater {
             if artist.hasArtwork {
                 sources = []
             } else {
-                sources = allTracks
-                    .filter { LibraryNormalization.containsArtist(artist.canonicalName, in: $0) }
-                    .prefix(8)
+                sources = LibraryNormalization.firstArtistTracks(artist.canonicalName, in: allTracks, limit: 8)
                     .map { $0.artistArtworkSource() }
             }
             return HomeArtistArtworkPreheatCandidate(

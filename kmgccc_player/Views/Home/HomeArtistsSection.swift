@@ -355,10 +355,7 @@ private struct HomeArtistCircle: View {
             return
         }
 
-        let canonicalName = artist.canonicalName
-        let tracks = libraryVM.allTracks
-            .filter { LibraryNormalization.containsArtist(canonicalName, in: $0) }
-            .prefix(8)
+        let tracks = LibraryNormalization.firstArtistTracks(artist.canonicalName, in: libraryVM.allTracks, limit: 8)
         let trackSources = tracks.map { $0.artistArtworkSource() }
         let generated = await ArtistArtworkGenerator.shared.generateArtwork(
             artistName: artist.displayName,
