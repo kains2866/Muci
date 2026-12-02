@@ -74,18 +74,22 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
         XCTAssertNotNil(try volumeDestination(126, in: window))
     }
 
-    func testVolumeShortcutYieldsOutsideActivePlaybackWindow() throws {
+    func testVolumeShortcutRequiresAnActiveAppAndKeyWindow() throws {
         let window = volumeShortcutWindow()
         defer { window.close() }
         XCTAssertNil(try volumeDestination(126, in: window, isAppActive: false))
         window.isKeyWindowForTest = false
         XCTAssertNil(try volumeDestination(125, in: window))
         window.isKeyWindowForTest = true
-        window.identifier = SettingsWindowMarker.identifier
+        window.isSheetForTest = true
         XCTAssertNil(try volumeDestination(126, in: window))
+        window.isSheetForTest = false
+        window.identifier = SettingsWindowMarker.identifier
+        let settingsVolume = try volumeDestination(126, in: window, isMainWindow: false)
+        XCTAssertEqual(try XCTUnwrap(settingsVolume), 0.55, accuracy: 0.0001)
     }
 
-    func testVolumeArrowsYieldToFocusedAppKitControls() throws {
+    func testVolumeArrowsWorkWithTheMainPlaylistTableAndYieldToAuxiliaryTables() throws {
         let window = volumeShortcutWindow()
         defer { window.close() }
         let table = NSTableView()
@@ -94,20 +98,50 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title")))
         let tableScroll = NSScrollView()
         tableScroll.documentView = table
+        window.contentView = tableScroll
+        table.reloadData()
+        XCTAssertTrue(window.makeFirstResponder(table))
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        XCTAssertTrue(window.firstResponder === table)
+
+        XCTAssertEqual(try XCTUnwrap(volumeDestination(126, in: window)), 0.55, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(volumeDestination(125, in: window)), 0.45, accuracy: 0.0001)
+        XCTAssertNil(try volumeDestination(126, in: window, isMainWindow: false))
+        XCTAssertNil(try volumeDestination(125, in: window, isMainWindow: false))
+        withExtendedLifetime(rows) {}
+    }
+
+    func testVolumeArrowsWorkWithFocusOnAHostedPlaylistRow() throws {
+        let window = volumeShortcutWindow()
+        defer { window.close() }
+        let table = NSTableView()
+        let cell = NSTableCellView()
+        let host = NSHostingView(rootView: Button("Play") {})
+        window.contentView = table
+        table.addSubview(cell)
+        cell.addSubview(host)
+        XCTAssertTrue(window.makeFirstResponder(host))
+        XCTAssertTrue(window.firstResponder === host)
+        let focusedRow = NSAccessibilityElement()
+        focusedRow.setAccessibilityRole(.row)
+        window.focusedElementForTest = focusedRow
+
+        XCTAssertEqual(try XCTUnwrap(volumeDestination(126, in: window)), 0.55, accuracy: 0.0001)
+        XCTAssertNil(try volumeDestination(126, in: window, isMainWindow: false))
+    }
+
+    func testVolumeArrowsYieldToFocusedTextInputsAndValueControls() throws {
+        let window = volumeShortcutWindow()
+        defer { window.close() }
         let editor = NSTextView()
         let slider = FocusableSlider()
-        let customControl = FocusableControl()
-        let controls: [(NSView, NSView)] = [
-            (editor, editor), (tableScroll, table), (slider, slider), (customControl, customControl),
-        ]
-        for (content, responder) in controls {
-            window.contentView = content
+        for responder in [editor, slider] as [NSView] {
+            window.contentView = responder
             XCTAssertTrue(window.makeFirstResponder(responder))
             XCTAssertTrue(window.firstResponder === responder)
             XCTAssertNil(try volumeDestination(126, in: window))
             XCTAssertNil(try volumeDestination(125, in: window))
         }
-        withExtendedLifetime(rows) {}
     }
 
     func testVolumeArrowsYieldToFocusedControlInsideSwiftUIHost() throws {
@@ -148,6 +182,7 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
     private func volumeDestination(
         _ keyCode: UInt16,
         in window: NSWindow,
+        isMainWindow: Bool = true,
         target: AppSettings.VolumeControlTarget = .app,
         isAppActive: Bool = true,
         isVolumeControlEnabled: Bool = true,
@@ -159,7 +194,8 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
         let key = try keyEvent(keyCode, characters: XCTUnwrap(characters[Int(keyCode)]),
                                window: window, modifiers: modifiers, isARepeat: isARepeat)
         return AppDelegate.keyboardVolumeDestination(
-            for: key, in: window, isAppActive: isAppActive, volumeControlTarget: target,
+            for: key, in: window, mainWindow: isMainWindow ? window : nil,
+            isAppActive: isAppActive, volumeControlTarget: target,
             isVolumeControlEnabled: isVolumeControlEnabled, currentVolume: volume
         )
     }
@@ -181,10 +217,6 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
     }
 
     private final class FocusableSlider: NSSlider {
-        override var acceptsFirstResponder: Bool { true }
-    }
-
-    private final class FocusableControl: NSView {
         override var acceptsFirstResponder: Bool { true }
     }
 
