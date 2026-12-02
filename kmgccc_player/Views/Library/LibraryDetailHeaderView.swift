@@ -1828,7 +1828,8 @@ private func artworkEditor(
     selectCandidate: @escaping (CoverCandidate) -> Void,
     artistChooser: ArtistArtworkCandidateChooser? = nil
 ) -> some View {
-    SettingsSection("封面") {
+    let isBusy = isLoading || isGeneratingArtwork
+    return SettingsSection("封面") {
         HStack(spacing: 16) {
             ZStack {
                 Group {
@@ -1839,19 +1840,16 @@ private func artworkEditor(
                     } else if let fileURL {
                         ArtworkEditorFilePreview(
                             fileURL: fileURL,
-                            derivativeStore: derivativeStore
+                            derivativeStore: derivativeStore,
+                            showsPlaceholder: !isBusy
                         )
-                    } else {
+                    } else if !isBusy {
                         Image(systemName: "photo")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
                     }
                 }
-                .frame(width: 100, height: 100)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                if isLoading || isGeneratingArtwork {
+                if isBusy {
                     ProgressView()
                         .controlSize(.small)
                         .padding(8)
@@ -1859,6 +1857,9 @@ private func artworkEditor(
                         .clipShape(Circle())
                 }
             }
+            .frame(width: 100, height: 100)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 8) {
                 Button("选择图片", action: chooseImage)
@@ -1901,6 +1902,7 @@ private func artworkEditor(
 private struct ArtworkEditorFilePreview: View {
     let fileURL: URL
     let derivativeStore: ArtworkDerivativeCacheStore
+    let showsPlaceholder: Bool
 
     @State private var image: NSImage?
 
@@ -1917,10 +1919,12 @@ private struct ArtworkEditorFilePreview: View {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else {
+            } else if showsPlaceholder {
                 Image(systemName: "photo")
                     .font(.largeTitle)
                     .foregroundStyle(.secondary)
+            } else {
+                Color.clear
             }
         }
         .task(id: cacheKey) {
