@@ -17,7 +17,7 @@ struct GeneralSettingsView: View {
             SettingsHeaderLabel("通用", systemImage: "gearshape")
 
             SettingsSection("常规") {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(spacing: 14) {
                     SettingsSwitchRow(
                         title: "托盘播放进度",
                         isOn: Binding(
@@ -29,7 +29,6 @@ struct GeneralSettingsView: View {
 
                     Divider()
                         .frame(height: 18)
-                        .padding(.top, 2)
 
                     if UpdateCoordinator.shared.isUpdateFeedConfigured {
                         SettingsSwitchRow(
@@ -40,7 +39,8 @@ struct GeneralSettingsView: View {
                         .frame(maxWidth: .infinity)
                     } else {
                         Link("update.fork_releases", destination: ForkProjectLinks.releases)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
                     }
                 }
             }
