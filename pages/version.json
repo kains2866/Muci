@@ -2,11 +2,11 @@
   "latestVersion": "2.5.0",
   "build_number": 27,
   "releaseURL": "https://github.com/kains2866/Muci/releases/tag/v2.5.0-kains.1",
-  "notes": "适用于 Apple Silicon（arm64），macOS 26 或更高版本。本次为 kains2866/Muci 的首个发行包。应用内版本为 2.5.0（构建 27）。[对应源码](https://github.com/kains2866/Muci/tree/f1cc1fdbb9d61aae16ed6a63290712e77689c4f8)\n\n### 本版改动\n\n- 点主窗口的红灯可在后台继续播放，从 Dock 可重新打开窗口；使用 ⌘Q 退出。\n- 艺人资料与头像支持 Wikidata 和 Wikimedia Commons，可按需补齐缺失资料。\n- 优化无缓存歌单封面的生成，减少重复着色及临时内存开销。\n- 修复批量歌曲编辑窗口的布局崩溃，统一欢迎、资料库设置与资料补全窗口的外观。\n\n### 安装与替换\n\n1. 下载 DMG。用 ⌘Q 退出正在使用的 Muci，包括 Debug 试用版。\n2. 打开 DMG，将 Muci.app 拖入「应用程序」，在 Finder 中选择「替换」。保留曲库、偏好设置和 Application Support 数据。\n3. 从「应用程序」打开 Muci。应用标识沿用 kmgccc.player，使用相同的曲库登记位置。若 macOS 再次请求访问音乐目录，请重新选择原目录。\n\n本包使用 ad-hoc 签名，未经 Apple Developer ID 签名或公证。首次打开时，macOS 可能要求在「系统设置 → 隐私与安全性」中单独确认。[Apple 官方说明](https://support.apple.com/zh-cn/102445)\n\n公开包使用 fork 图标与自制调色表，保留两款内置皮肤。省略上游皮肤预览图、演示视频与两段彩蛋音效。第三方许可与对应源码信息随 DMG 提供。\n\n日常安装只需下载 DMG。`.symbols.zip` 供崩溃符号化使用，`.sha256` 列出两个文件的 SHA-256。",
+  "notes": "适用于 Apple Silicon（arm64），macOS 26 或更高版本。本次为 kains2866/Muci 的首个发行包。应用内版本为 2.5.0（构建 27）。[对应源码](https://github.com/kains2866/Muci/tree/ad605adedb4fa7092714b2c995e67b5890aa5dd5)\n\n### 12 月 2 日更新\n\n修复了从艺人页、专辑页导入时覆盖文件标签的问题。歌曲会保留内嵌的艺人、合作署名与专辑资料，歌单导入仍会添加成员。此修复作用于新导入的歌曲。已安装首版的用户可重新下载下方 DMG 覆盖安装。\n\n安装包仍显示 2.5.0（27）；本次构建来自 ad605ade。\n\n### 本版改动\n\n- 点主窗口的红灯可在后台继续播放，从 Dock 可重新打开窗口；使用 ⌘Q 退出。\n- 艺人资料与头像支持 Wikidata 和 Wikimedia Commons，可按需补齐缺失资料。\n- 优化无缓存歌单封面的生成，减少重复着色及临时内存开销。\n- 修复批量歌曲编辑窗口的布局崩溃，统一欢迎、资料库设置与资料补全窗口的外观。\n\n### 安装与替换\n\n1. 下载 DMG。用 ⌘Q 退出正在使用的 Muci，包括 Debug 试用版。\n2. 打开 DMG，将 Muci.app 拖入「应用程序」，在 Finder 中选择「替换」。保留曲库、偏好设置和 Application Support 数据。\n3. 从「应用程序」打开 Muci。应用标识沿用 kmgccc.player，使用相同的曲库登记位置。若 macOS 再次请求访问音乐目录，请重新选择原目录。\n\n本包使用 ad-hoc 签名，未经 Apple Developer ID 签名或公证。首次打开时，macOS 可能要求在「系统设置 → 隐私与安全性」中单独确认。[Apple 官方说明](https://support.apple.com/zh-cn/102445)\n\n公开包使用 fork 图标与自制调色表，保留两款内置皮肤。省略上游皮肤预览图、演示视频与两段彩蛋音效。第三方许可与对应源码信息随 DMG 提供。\n\n日常安装只需下载 DMG。`.symbols.zip` 供崩溃符号化使用，`.sha256` 列出两个文件的 SHA-256。",
   "version": "2.5.0",
   "build": "27",
   "channel": "production",
   "release_notes_url": "https://github.com/kains2866/Muci/releases/tag/v2.5.0-kains.1",
   "dmg_url": "https://github.com/kains2866/Muci/releases/download/v2.5.0-kains.1/Muci-2.5.0-kains.1-macOS-arm64.dmg",
-  "generated_at": "2026-12-02T14:10:05Z"
+  "generated_at": "2026-12-02T15:17:25Z"
 }
