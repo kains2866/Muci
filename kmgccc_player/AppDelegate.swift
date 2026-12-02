@@ -142,13 +142,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installKeyboardPlaybackMonitor() {
         keyboardPlaybackMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
-            let window = event.window ?? NSApp.keyWindow
+            let keyWindow = NSApp.keyWindow
+            let window = keyWindow?.isSheet == true ? keyWindow : event.window ?? keyWindow
             if Self.routePlaybackKeyToTextInput(event, in: window) {
                 self.resetKeyboardSeekState()
                 return nil
             }
 
             if self.settingsWindowSuppressesPlaybackShortcut(event, in: window) {
+                self.resetKeyboardSeekState()
+                return nil
+            }
+
+            if Self.routePlaybackShortcutToSheet(event, in: window) {
                 self.resetKeyboardSeekState()
                 return nil
             }
@@ -383,6 +389,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let responder = window?.firstResponder,
               isTextInputResponder(responder) else { return false }
         responder.keyDown(with: event)
+        return true
+    }
+
+    static func routePlaybackShortcutToSheet(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        guard let sheet = window?.isSheet == true ? window : window?.attachedSheet,
+              isPlaybackOrFullscreenShortcut(event) else { return false }
+        sheet.firstResponder?.keyDown(with: event)
         return true
     }
 

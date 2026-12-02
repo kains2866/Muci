@@ -1010,6 +1010,7 @@ struct ArtistInfoEditSheet: View {
     let entry: ArtistEntry
     let onSaved: () -> Void
 
+    @FocusState private var isSheetFocusAnchorFocused: Bool
     @State private var displayName = ""
     @State private var description = ""
     @State private var genreTagsText = ""
@@ -1116,6 +1117,15 @@ struct ArtistInfoEditSheet: View {
                 ])
             }
         }
+        .background(alignment: .topLeading) {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .focusable()
+                .focused($isSheetFocusAnchorFocused)
+                .focusEffectDisabled()
+                .accessibilityHidden(true)
+        }
+        .defaultFocus($isSheetFocusAnchorFocused, true)
         .tint(themeStore.accentColor)
         .onAppear(perform: load)
         .onDisappear {

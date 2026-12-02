@@ -46,6 +46,25 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
         XCTAssertEqual(try volumeDestination(125, in: window, volume: 0.02), 0)
     }
 
+    func testPlaybackShortcutsStayWithAnAttachedSheet() throws {
+        let window = volumeShortcutWindow()
+        let responder = RecordingKeyResponder()
+        window.contentView = responder
+        XCTAssertTrue(window.makeFirstResponder(responder))
+        defer { window.close() }
+
+        let space = try keyEvent(49, characters: " ", window: window)
+        let right = try keyEvent(124, characters: "\u{F703}", window: window)
+        let tab = try keyEvent(48, characters: "\t", window: window)
+
+        XCTAssertFalse(AppDelegate.routePlaybackShortcutToSheet(space, in: window))
+        window.isSheetForTest = true
+        XCTAssertTrue(AppDelegate.routePlaybackShortcutToSheet(space, in: window))
+        XCTAssertTrue(AppDelegate.routePlaybackShortcutToSheet(right, in: window))
+        XCTAssertFalse(AppDelegate.routePlaybackShortcutToSheet(tab, in: window))
+        XCTAssertEqual(responder.handledKeyCodes, [49, 124])
+    }
+
     func testVolumeArrowsRespectSettingAndSourceCapabilityOnEveryKey() throws {
         let window = volumeShortcutWindow()
         defer { window.close() }
@@ -147,9 +166,11 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
 
     private final class VolumeShortcutWindow: NSWindow {
         var isKeyWindowForTest = true
+        var isSheetForTest = false
         var focusedElementForTest: Any?
 
         override var isKeyWindow: Bool { isKeyWindowForTest }
+        override var isSheet: Bool { isSheetForTest }
         override var accessibilityFocusedUIElement: Any? {
             focusedElementForTest ?? super.accessibilityFocusedUIElement
         }
@@ -165,6 +186,15 @@ final class PlaybackKeyboardSeekTests: XCTestCase {
 
     private final class FocusableControl: NSView {
         override var acceptsFirstResponder: Bool { true }
+    }
+
+    private final class RecordingKeyResponder: NSView {
+        var handledKeyCodes: [UInt16] = []
+        override var acceptsFirstResponder: Bool { true }
+
+        override func keyDown(with event: NSEvent) {
+            handledKeyCodes.append(event.keyCode)
+        }
     }
 
     private func keyEvent(
