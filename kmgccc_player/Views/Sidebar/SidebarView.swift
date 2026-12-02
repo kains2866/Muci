@@ -242,7 +242,7 @@ struct SidebarView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(
-                                selectionFill(isSelected: currentSelection == .allArtists)
+                                selectionFill(isSelected: currentSelection == .allArtists, shape: .capsule)
                             )
                             .contentShape(Rectangle())
                         }
@@ -256,7 +256,8 @@ struct SidebarView: View {
                             } label: {
                                 sidebarCollectionRowLabel(
                                     title: artist.name,
-                                    isSelected: currentSelection == .artist(artist.key)
+                                    isSelected: currentSelection == .artist(artist.key),
+                                    selectionShape: .capsule
                                 ) {
                                     SidebarArtistThumbnail(
                                         entry: libraryVM.artistEntry(for: artist),
@@ -1549,6 +1550,7 @@ struct SidebarView: View {
     private func sidebarCollectionRowLabel<Thumbnail: View>(
         title: String,
         isSelected: Bool,
+        selectionShape: SidebarSelectionHighlightShape = .roundedRectangle,
         @ViewBuilder thumbnail: () -> Thumbnail
     ) -> some View {
         HStack(spacing: 9) {
@@ -1572,7 +1574,7 @@ struct SidebarView: View {
         .foregroundStyle(themeStore.appForegroundPalette.primaryColor)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(selectionFill(isSelected: isSelected))
+        .background(selectionFill(isSelected: isSelected, shape: selectionShape))
         .contentShape(Rectangle())
     }
 
