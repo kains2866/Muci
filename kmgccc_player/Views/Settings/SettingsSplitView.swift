@@ -1,4 +1,4 @@
-import AppKit
+import MotionKit
 import SwiftUI
 
 @MainActor
@@ -7,16 +7,14 @@ final class SettingsSidebarState {
     var visibility: NavigationSplitViewVisibility = .all
 
     func toggle() {
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        var transaction = Transaction(animation: reduceMotion ? nil : .default)
-        transaction.disablesAnimations = reduceMotion
-        withTransaction(transaction) {
-            visibility = visibility == .detailOnly ? .all : .detailOnly
-        }
+        visibility = visibility == .detailOnly ? .all : .detailOnly
     }
 }
 
 struct SettingsSplitView<Sidebar: View, Detail: View>: View {
+    @Environment(\.motionPolicy) private var motionPolicy
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+
     @Bindable var sidebarState: SettingsSidebarState
     let sidebarWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat)
     @ViewBuilder let sidebar: () -> Sidebar
@@ -32,5 +30,10 @@ struct SettingsSplitView<Sidebar: View, Detail: View>: View {
                 .toolbar(removing: .sidebarToggle)
         }
         .navigationSplitViewStyle(.prominentDetail)
+        .motionAnimation(
+            .layout,
+            value: sidebarState.visibility,
+            enabled: motionPolicy.resolving(accessibilityReduceMotion: accessibilityReduceMotion) == .full
+        )
     }
 }

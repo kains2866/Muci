@@ -176,14 +176,17 @@ run_step "Fork distribution regression" 120 \
 run_step "Fork distribution regression execution" 60 "$FORK_DISTRIBUTION_EXECUTABLE"
 
 POPUP_CHROME_EXECUTABLE="$WORK_DIR/popup-window-chrome-regression"
+DEBUG_PRODUCTS="$DERIVED_DATA/Build/Products/Debug"
 run_step "Popup window chrome regression" 120 \
-  xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
+  xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor -profile-generate \
+    -I "$DEBUG_PRODUCTS" "$DEBUG_PRODUCTS/MotionKit.o" \
     "$ROOT/kmgccc_player/AppKit/AppPopupWindowChrome.swift" \
     "$ROOT/kmgccc_player/Views/Settings/DataManagement/SettingsLibraryImportRequest.swift" \
     "$ROOT/kmgccc_player/Views/Settings/SettingsSplitView.swift" \
     "$ROOT/Tests/PopupWindowChromeRegressionTests.swift" \
     -o "$POPUP_CHROME_EXECUTABLE"
-run_step "Popup window chrome regression execution" 60 "$POPUP_CHROME_EXECUTABLE"
+run_step "Popup window chrome regression execution" 60 \
+  env LLVM_PROFILE_FILE="$WORK_DIR/popup-window-chrome-regression.profraw" "$POPUP_CHROME_EXECUTABLE"
 
 LIBRARY_COMPLETION_EXECUTABLE="$WORK_DIR/library-completion-selection-regression"
 run_step "Library completion selection regression" 180 \
