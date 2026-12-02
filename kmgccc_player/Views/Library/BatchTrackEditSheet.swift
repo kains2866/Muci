@@ -574,15 +574,26 @@ struct BatchTrackEditSheet: View {
     }
 
     private var lyricsPreviewPanel: some View {
-        BatchNativeLyricsPreviewPanel(
-            surface: batchPreviewSurface,
-            trackSnapshot: currentPreviewSnapshot,
-            lyricsText: lyricsText,
-            isDarkMode: colorScheme == .dark,
-            secondaryTextColor: themeStore.appForegroundPalette.secondary,
-            reloadToken: batchPreviewReloadToken
-        )
-        .equatable()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("歌词预览")
+                    .font(.headline)
+                Spacer()
+                Button("context.play", systemImage: "play.fill", action: playPreviewTrack)
+                    .buttonStyle(AppDialogGlassButtonStyle())
+                    .disabled(currentTrack == nil)
+            }
+
+            BatchNativeLyricsPreviewPanel(
+                surface: batchPreviewSurface,
+                trackSnapshot: currentPreviewSnapshot,
+                lyricsText: lyricsText,
+                isDarkMode: colorScheme == .dark,
+                secondaryTextColor: themeStore.appForegroundPalette.secondary,
+                reloadToken: batchPreviewReloadToken
+            )
+            .equatable()
+        }
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .top)
     }
@@ -654,7 +665,6 @@ struct BatchTrackEditSheet: View {
         isMetadataLookupInFlight = false
 
         loadTrackDraft(from: tracks[index])
-        playCurrentTrackForEditing(tracks[index])
         scheduleBatchPreviewRefresh(reason: "track prepared", debounceMilliseconds: 0)
 
         if triggerAutoSearch {
@@ -1232,10 +1242,7 @@ struct BatchTrackEditSheet: View {
 
         uiState.lyricsPanelSuppressedByModal = true
         LyricsSurfaceManager.shared.activate(role: .batchPreview)
-        let seekHandler: (Double) -> Void = { [playbackCoordinator] seconds in
-            playbackCoordinator.seekAndResumeIfNeeded(to: seconds)
-        }
-        NativeLyricsSurfaceManager.shared.setSeekHandler(seekHandler, for: .batchPreview)
+        NativeLyricsSurfaceManager.shared.setSeekHandler(seekBatchPreview, for: .batchPreview)
 
         guard windowLyricsWasVisible else {
             print("[BatchTrackEditSheet] Window lyrics already hidden; no suspension needed.")
@@ -1325,8 +1332,26 @@ struct BatchTrackEditSheet: View {
         }
     }
 
-    private func playCurrentTrackForEditing(_ track: Track) {
-        playbackCoordinator.play(track: track)
+    private func playPreviewTrack() {
+        guard let track = currentTrack else { return }
+        let playback = playbackCoordinator.presentation
+        if playback.source == .local, playback.localTrack?.id == track.id {
+            if !playback.isPlaying {
+                playbackCoordinator.resume()
+            }
+        } else {
+            playbackCoordinator.play(track: track)
+        }
+    }
+
+    private func seekBatchPreview(to seconds: Double) {
+        let playback = playbackCoordinator.presentation
+        guard let trackID = currentTrack?.id,
+              batchPreviewSurface.lastTrackID == trackID,
+              playback.source == .local,
+              playback.localTrack?.id == trackID,
+              playback.isSeekEnabled else { return }
+        playbackCoordinator.seekAndResumeIfNeeded(to: seconds)
     }
 
     private func refreshLiveLyricsIfEditingCurrentTrack(_ track: Track, reason: String) {
@@ -1517,9 +1542,6 @@ private struct BatchNativeLyricsPreviewPanel: View, Equatable {
     var body: some View {
         let appFgSecondary = ColorRenderingAdapter.makeSwiftUIColor(secondaryTextColor)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("歌词预览")
-                .font(.headline)
-
             Text("编辑态原生歌词，跟随当前播放进度并支持滚动与点击跳转。")
                 .font(.caption)
                 .foregroundStyle(appFgSecondary)
