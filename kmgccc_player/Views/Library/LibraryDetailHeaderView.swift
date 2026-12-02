@@ -894,7 +894,7 @@ struct LibraryDetailHeaderView: View {
                 }.count
                 let variationSeed = Int.random(in: 0...Int.max)
 
-                guard let image = await PlaylistArtworkGenerator.shared.generateArtwork(
+                guard let image = await libraryVM.detailHeaderArtworkResolver.generator.generateArtwork(
                     playlistID: playlist.id,
                     snapshots: snapshots,
                     variationSeed: variationSeed

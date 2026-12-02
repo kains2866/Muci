@@ -3175,7 +3175,7 @@ final class LibraryViewModel {
         }
 
         let snapshots = playlist.tracks.map { PlaylistArtworkSnapshot(track: $0) }
-        guard let image = await PlaylistArtworkGenerator.shared.generateArtwork(
+        guard let image = await detailHeaderArtworkResolver.generator.generateArtwork(
             playlistID: playlistID,
             snapshots: snapshots
         ) else {
