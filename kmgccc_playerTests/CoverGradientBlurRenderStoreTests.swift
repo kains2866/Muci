@@ -7,6 +7,21 @@ import XCTest
 
 final class CoverGradientBlurRenderStoreTests: XCTestCase {
     @MainActor
+    func testMissingBokehResourcesLeaveMetalUninitialized() throws {
+        let resources = try XCTUnwrap(Bundle.main.resourceURL)
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: resources, includingPropertiesForKeys: nil))
+        let hasBokehLibrary = files.contains { entry in
+            (entry as? URL)?.lastPathComponent == BokehTransitionMetalResourceContract.libraryFileName
+        }
+        try XCTSkipIf(hasBokehLibrary, "This check exercises the resource-free distribution.")
+
+        let context = BokehTransitionMetalContext.shared
+        XCTAssertEqual(context.availability.reason, "runtime renderer is unavailable; using default renderer")
+        XCTAssertNil(context.device)
+        XCTAssertNil(context.commandQueue)
+    }
+
+    @MainActor
     func testBokehSourceIsCenterSquareOfOffSquareArtwork() throws {
         // Red, green and blue thirds: only the green middle may survive.
         let context = try bitmapContext(width: 96, height: 32)
