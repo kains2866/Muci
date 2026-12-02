@@ -146,6 +146,7 @@ struct AppKitMainToolbarItemFactory {
         let item = NSToolbarItem(itemIdentifier: identifier)
         item.label = "侧边栏"
         item.paletteLabel = item.label
+        item.visibilityPriority = .high
         item.toolTip = isSidebarVisible ? "隐藏侧边栏" : "显示侧边栏"
         item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: item.label)
         item.target = actions.target

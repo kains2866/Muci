@@ -772,7 +772,7 @@ struct AppKitMainWindowArtBackgroundLayer: View {
                         incomingSource: playlistPageController.haloIncomingImage,
                         sourceBlendOpacity: playlistPageController.haloSourceBlendOpacity,
                         presentationOpacity: playlistPageController.haloPresentationOpacity,
-                        xOffset: playlistHeaderBackgroundXOffset,
+                        xOffset: HomeWindowLayoutState.shared.geometry.leftInset,
                         yOffset: 32
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -837,11 +837,6 @@ struct AppKitMainWindowArtBackgroundLayer: View {
             && playlistPageController.isHeaderEffectsEnabled
             && (playlistPageController.haloCurrentImage != nil || playlistPageController.haloIncomingImage != nil)
             && !fullscreenWindowManager.usesFullscreenPlayerUI
-    }
-
-    private var playlistHeaderBackgroundXOffset: CGFloat {
-        guard appSession.uiState.sidebarVisible else { return 0 }
-        return max(appSession.uiState.sidebarLastWidth, Constants.Layout.sidebarMinWidth)
     }
 
     private func shouldShowArtBackground(playbackCoordinator: PlaybackCoordinator) -> Bool {

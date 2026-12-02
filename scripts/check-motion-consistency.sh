@@ -91,6 +91,12 @@ is_allowlisted() {
   fi
 
   case "$path" in
+    kmgccc_player/AppKit/AppKitMainSplitViewController.swift)
+      if [[ "$text" == *'NSAnimationContext.runAnimationGroup { context in'* ]]; then
+        printf 'native split-item animator transaction and completion; timing comes from the MotionKit-resolved animation'
+        return 0
+      fi
+      ;;
     kmgccc_player/Views/Settings/AudioDSP/AudioDSPLinearNodeRack.swift)
       if [[ "$text" == *'.animation(.easeOut(duration: 0.12), value: normalizedLevel)'* ]]; then
         printf 'continuous limiter level meter smoothing, like the LED brightness follower'
