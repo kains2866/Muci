@@ -179,7 +179,7 @@ POPUP_CHROME_EXECUTABLE="$WORK_DIR/popup-window-chrome-regression"
 DEBUG_PRODUCTS="$DERIVED_DATA/Build/Products/Debug"
 run_step "Popup window chrome regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor -profile-generate \
-    -I "$DEBUG_PRODUCTS" "$DEBUG_PRODUCTS/MotionKit.o" \
+    -I "$DEBUG_PRODUCTS" "$DEBUG_PRODUCTS/MotionKit.o" "$DEBUG_PRODUCTS/PopupKit.o" \
     "$ROOT/kmgccc_player/AppKit/AppPopupWindowChrome.swift" \
     "$ROOT/kmgccc_player/Views/Settings/DataManagement/SettingsLibraryImportRequest.swift" \
     "$ROOT/kmgccc_player/Views/Settings/SettingsSplitView.swift" \
