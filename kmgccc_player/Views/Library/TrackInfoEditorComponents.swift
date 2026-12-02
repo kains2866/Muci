@@ -214,25 +214,22 @@ struct TrackInfoTextEditorBox: View {
     @Environment(\.settingsAppForegroundColors) private var appColors
 
     var body: some View {
-        let editor = ZStack(alignment: .topLeading) {
-            TextEditor(text: $text)
-                .font(editorFont)
-                .lineSpacing(monospaced ? 2 : 4)
-                .padding(8)
-                .scrollContentBackground(.hidden)
-
-            if let prompt, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(prompt)
-                    .font(.system(size: presentationStyle.rowFontSize))
-                    .foregroundStyle(presentationStyle.settingsTertiaryTextColor(appColors: appColors))
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 16)
-                    .allowsHitTesting(false)
+        let editor = TextEditor(text: $text)
+            .scrollContentBackground(.hidden)
+            .overlay(alignment: .topLeading) {
+                if let prompt, text.isEmpty {
+                    Text(prompt)
+                        .foregroundStyle(presentationStyle.settingsTertiaryTextColor(appColors: appColors))
+                        .padding(.horizontal, 5)
+                        .allowsHitTesting(false)
+                }
             }
-        }
-        .frame(height: height)
-        .appPopupContentBackground()
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .font(editorFont)
+            .lineSpacing(monospaced ? 2 : 4)
+            .padding(8)
+            .frame(height: height)
+            .appPopupContentBackground()
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
         if reservesScrollGutter {
             editor.trackInfoInnerScrollArea()
