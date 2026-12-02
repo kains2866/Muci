@@ -1,36 +1,35 @@
+import MotionKit
 import SwiftUI
 
 struct ArtistArtworkCandidateChooser: View {
-    let results: ArtistArtworkSearch?
+    @Environment(\.libraryPresentedAccentColor) private var accentColor
+    @Environment(\.settingsAppForegroundColors) private var foregroundColors
+
+    let results: ArtistArtworkSearch
     let selectedID: String?
-    let currentAttribution: WikimediaArtistArtworkAttribution?
     let select: (ArtistArtworkCandidate) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let currentAttribution {
-                WikimediaArtworkCredit(attribution: currentAttribution)
+            if results.failures.contains(.catalog) {
+                Text(String(localized: "artist_artwork.match.catalog_failed", defaultValue: "Catalog artwork search failed."))
+                    .settingsDescriptionStyle()
             }
-            if let results {
-                if results.failures.contains(.catalog) {
-                    Text(String(localized: "artist_artwork.match.catalog_failed", defaultValue: "Catalog artwork search failed."))
-                        .settingsDescriptionStyle()
-                }
-                if results.failures.contains(.commons) {
-                    Text(String(localized: "artist_artwork.match.commons_failed", defaultValue: "Wikimedia Commons artwork search failed."))
-                        .settingsDescriptionStyle()
-                }
-                if !results.isLoading, results.candidates.isEmpty {
-                    Text(String(localized: "artist_artwork.match.empty", defaultValue: "No usable portraits found."))
-                        .settingsDescriptionStyle()
-                }
-                ForEach(results.candidates) { candidate in
-                    Divider()
-                    candidateRow(candidate)
-                }
+            if results.failures.contains(.commons) {
+                Text(String(localized: "artist_artwork.match.commons_failed", defaultValue: "Wikimedia Commons artwork search failed."))
+                    .settingsDescriptionStyle()
+            }
+            if !results.isLoading, results.candidates.isEmpty {
+                Text(String(localized: "artist_artwork.match.empty", defaultValue: "No usable portraits found."))
+                    .settingsDescriptionStyle()
+            }
+            ForEach(results.candidates) { candidate in
+                candidateRow(candidate)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .motionAnimation(.layout, value: results.candidates.map(\.id))
     }
 
     private func candidateRow(_ candidate: ArtistArtworkCandidate) -> some View {
@@ -53,6 +52,7 @@ struct ArtistArtworkCandidateChooser: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(identity.name ?? identity.source)
                             .fontWeight(.semibold)
+                            .foregroundStyle(foregroundColors?.primary ?? Color.primary)
                         HStack(spacing: 8) {
                             if identity.name != nil { Text(identity.source) }
                             if candidate.width > 0, candidate.height > 0 {
@@ -60,25 +60,32 @@ struct ArtistArtworkCandidateChooser: View {
                             }
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(foregroundColors?.secondary ?? Color.secondary)
                         if let note = identity.note {
-                            Text(note).font(.caption).foregroundStyle(.secondary)
+                            Text(note)
+                                .font(.caption)
+                                .foregroundStyle(foregroundColors?.secondary ?? Color.secondary)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(isSelected ? accentColor : (foregroundColors?.secondary ?? Color.secondary))
                         .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .padding(8)
+                .background(
+                    isSelected ? accentColor.opacity(0.15) : .clear,
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             if let attribution = candidate.attribution {
                 WikimediaArtworkCredit(attribution: attribution)
-                    .padding(.leading, 62)
+                    .padding(.leading, 70)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

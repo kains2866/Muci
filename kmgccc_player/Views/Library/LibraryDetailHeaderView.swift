@@ -10,6 +10,7 @@
 
 import AppKit
 import ImageIO
+import MotionKit
 import PopupKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -1062,12 +1063,15 @@ struct ArtistInfoEditSheet: View {
                     isGeneratingArtwork: isArtworkGenerationInFlight,
                     generateArtwork: { generateArtwork() },
                     selectCandidate: { _ in },
-                    artistChooser: ArtistArtworkCandidateChooser(
-                        results: artworkSearch,
-                        selectedID: artworkSelection?.candidate.id,
-                        currentAttribution: artworkSelection == nil && artworkData == entry.artworkData ? entry.artworkAttribution : nil,
-                        select: selectArtistArtwork
-                    )
+                    currentAttribution: artworkSelection == nil && artworkData == entry.artworkData ? entry.artworkAttribution : nil,
+                    artistChooser: artworkSearch.flatMap { results in
+                        guard results.showsResults else { return nil }
+                        return ArtistArtworkCandidateChooser(
+                            results: results,
+                            selectedID: artworkSelection?.candidate.id,
+                            select: selectArtistArtwork
+                        )
+                    }
                 )
                 SettingsSection("基础信息") {
                     labeledField("艺人名称", prompt: "艺人名称", text: $displayName)
@@ -1826,6 +1830,7 @@ private func artworkEditor(
     isGeneratingArtwork: Bool,
     generateArtwork: (() -> Void)?,
     selectCandidate: @escaping (CoverCandidate) -> Void,
+    currentAttribution: WikimediaArtistArtworkAttribution? = nil,
     artistChooser: ArtistArtworkCandidateChooser? = nil
 ) -> some View {
     let isBusy = isLoading || isGeneratingArtwork
@@ -1883,6 +1888,10 @@ private func artworkEditor(
                         .font(.system(size: SettingsStyleTokens.descriptionFontSize))
                         .foregroundStyle(.red)
                 }
+
+                if let currentAttribution {
+                    WikimediaArtworkCredit(attribution: currentAttribution)
+                }
             }
 
             if !candidates.isEmpty {
@@ -1895,8 +1904,10 @@ private func artworkEditor(
         }
         if let artistChooser {
             artistChooser
+                .transition(.opacity)
         }
     }
+    .motionAnimation(.layout, value: artistChooser != nil)
 }
 
 private struct ArtworkEditorFilePreview: View {
