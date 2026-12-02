@@ -92,9 +92,10 @@ struct LibrarySetupFlow: View {
             subtitle: subtitle,
             systemImage: icon,
             iconColor: themeStore.accentColor,
+            rendersSurface: false,
             onClose: { dismissFlow() }
         ) {
-            content.frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
+            content.frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity, alignment: .topLeading)
         } footer: {
             Group {
                 if canGoBack { SettingsTaskDialogButton("返回", kind: .secondary) { goBack() } }

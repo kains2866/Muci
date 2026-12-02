@@ -28,10 +28,11 @@ struct LibraryReconnectView: View {
             subtitle: subtitle,
             systemImage: icon,
             iconColor: themeStore.accentColor,
+            rendersSurface: false,
             onClose: { cancel() }
         ) {
             content
-                .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity, alignment: .topLeading)
         } footer: {
             Group {
                 SettingsTaskDialogButton("取消", kind: .secondary) { cancel() }
