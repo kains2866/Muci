@@ -1638,20 +1638,6 @@ final class LibraryViewModel {
 
     // MARK: - Import
 
-    /// Import music files using the currently visible page as context.
-    /// Playlist pages import to that playlist. Artist/album pages preserve
-    /// their metadata override but still import only into the library; this
-    /// keeps a context action from manufacturing an unrelated playlist.
-    private struct ResolvedImportTarget {
-        let destination: LibraryImportDestination
-        let metadataOverride: ImportMetadataOverride?
-
-        var playlistID: UUID? {
-            guard case let .playlist(id) = destination else { return nil }
-            return id
-        }
-    }
-
     func importToCurrentContext(contentMode: ContentMode) async {
         let clickTimestamp = Date()
         let selection = importSelection(for: contentMode)
@@ -1687,18 +1673,22 @@ final class LibraryViewModel {
             return 0
         }
 
-        let target = resolvedImportTarget(for: selection)
-        let previousTrackCount = target.playlistID.flatMap { id in
-            playlists.first(where: { $0.id == id })?.trackCount
-        } ?? 0
+        // Navigation selects playlist membership only. Import reads tags from each file.
+        let playlist: Playlist?
+        if case let .playlist(id) = selection {
+            playlist = playlists.first { $0.id == id }
+        } else {
+            playlist = nil
+        }
+        let playlistID = playlist?.id
+        let previousTrackCount = playlist?.trackCount ?? 0
         let importWork: @MainActor () async -> LibraryImportResult = {
             await service.importSelectedURLs(
                 selectedURLs,
                 context: LibraryImportContext(
                     libraryID: self.libraryID,
                     sessionGeneration: self.sessionGeneration,
-                    destination: target.destination,
-                    metadataOverride: target.metadataOverride,
+                    destination: playlistID.map(LibraryImportDestination.playlist) ?? .libraryOnly,
                     origin: origin
                 )
             )
@@ -1719,7 +1709,7 @@ final class LibraryViewModel {
         }
 
         await publishImportResult(
-            result, playlistID: target.playlistID, previousTrackCount: previousTrackCount
+            result, playlistID: playlistID, previousTrackCount: previousTrackCount
         )
         return result.affectedTrackCount
     }
@@ -1754,53 +1744,9 @@ final class LibraryViewModel {
         contentMode == .library ? currentSelection : .home
     }
 
-    private func resolvedImportTarget(for selection: LibrarySelection) -> ResolvedImportTarget {
-        return ResolvedImportTarget(
-            destination: {
-                if case let .playlist(id) = selection,
-                   playlists.contains(where: { $0.id == id }) {
-                    return .playlist(id)
-                }
-                return .libraryOnly
-            }(),
-            metadataOverride: metadataOverride(for: selection)
-        )
-    }
-
-    private func metadataOverride(for selection: LibrarySelection) -> ImportMetadataOverride? {
-        switch selection {
-        case .artist(let key):
-            guard let artist = artistDisplayName(for: key) else { return nil }
-            return ImportMetadataOverride(artist: artist, album: nil)
-        case .album(let key):
-            guard let album = albumDisplayName(for: key) else { return nil }
-            return ImportMetadataOverride(artist: nil, album: album)
-        default:
-            return nil
-        }
-    }
-
-    private func artistDisplayName(for key: String) -> String? {
-        trimmedNonEmpty(
-            artistEntries.first { $0.canonicalName == key }?.displayName
-                ?? runtimeArtists.first { $0.key == key }?.name
-                ?? LibraryNormalization.displayArtist(key)
-        )
-    }
-
     private func albumDisplayNameWithoutSelectionOverride(for key: String) -> String? {
         trimmedNonEmpty(
             albumEntries.first { $0.canonicalKey == key }?.displayTitle
-                ?? runtimeAlbums.first { $0.key == key }?.name
-                ?? LibraryNormalization.displayAlbum(key)
-        )
-    }
-
-    private func albumDisplayName(for key: String) -> String? {
-        let selectedName = selectedAlbumKey == key ? selectedAlbumName : nil
-        return trimmedNonEmpty(
-            selectedName
-                ?? albumEntries.first { $0.canonicalKey == key }?.displayTitle
                 ?? runtimeAlbums.first { $0.key == key }?.name
                 ?? LibraryNormalization.displayAlbum(key)
         )

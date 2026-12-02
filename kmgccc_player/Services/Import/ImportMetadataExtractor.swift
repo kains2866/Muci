@@ -204,6 +204,11 @@ nonisolated enum ImportMetadataExtractor {
                 }
             }
 
+            if fields.albumArtist == nil,
+               item.identifier == .id3MetadataBand || item.identifier == .iTunesMetadataAlbumArtist {
+                fields.albumArtist = try? await item.load(.stringValue)
+            }
+
             if let keyString = (item.key as? String)?.uppercased() {
                 if fields.title == nil && keyString == "TITLE" {
                     fields.title = try? await item.load(.stringValue)

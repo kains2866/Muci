@@ -320,6 +320,54 @@ final class LibraryInitialImportIntegrationTests: XCTestCase {
         }
     }
 
+    func testArtistAndAlbumPageImportsPreserveEmbeddedTags() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .managed, parentURL: fixture.libraryParent,
+            displayName: "Import Tags", initialImportSelection: nil
+        )
+        let session = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let model = session.libraryViewModel
+
+        // Exercise persisted file tags without scheduling online enrichment.
+        await session.importEnrichmentService.quiesce()
+
+        // MPEG-1 Layer III, 128 kbps at 44.1 kHz, with silent granules.
+        let frame = Data([0xff, 0xfb, 0x90, 0x00]) + Data(repeating: 0, count: 413)
+        var audio = Data()
+        for _ in 0..<32 { audio.append(frame) }
+
+        let createdPlaylist = await model.createPlaylist(name: "Import Destination")
+        let playlist = try XCTUnwrap(createdPlaylist)
+        let selections: [LibrarySelection] = [
+            .artist("unrelated artist"), .album("unrelated album"), .playlist(playlist.id)
+        ]
+        for (index, selection) in selections.enumerated() {
+            let title = "Collaboration \(index)"
+            let url = fixture.sourceRoot.appendingPathComponent("\(title).mp3")
+            try audio.write(to: url)
+            _ = try MP3EmbeddedTagService.patch(at: url, fields: [
+                "title": title, "artist": "Artist A & Artist B",
+                "album": "Original Album", "albumArtist": "Artist A"
+            ])
+            model.currentSelection = selection
+            await model.importDroppedURLsToCurrentContext([url], contentMode: .library)
+            let tracks = await session.repository.fetchTracks(in: nil)
+            let imported = try XCTUnwrap(tracks.first { $0.title == title })
+            XCTAssertEqual(imported.artist, "Artist A & Artist B")
+            XCTAssertEqual(imported.artistCredits.map(\.displayName), ["Artist A & Artist B"])
+            XCTAssertEqual(imported.albumArtist, "Artist A")
+            XCTAssertEqual(imported.album, "Original Album")
+            XCTAssertTrue(imported.userMetadataOverride?.protectedFields.isEmpty ?? true)
+            let members = await session.repository.fetchTracks(in: playlist)
+            XCTAssertEqual(members.map(\.id), selection == .playlist(playlist.id) ? [imported.id] : [])
+        }
+        await session.quiesce()
+        await session.close()
+    }
+
     func testManagedCreationInitialFolderImportStillCopiesAudio() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
