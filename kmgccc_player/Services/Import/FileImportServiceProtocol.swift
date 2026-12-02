@@ -11,7 +11,7 @@
 import Foundation
 
 /// Optional metadata overrides applied after file metadata is read and before
-/// duplicate detection/import. Used by context-aware imports from artist/album pages.
+/// duplicate detection/import when explicitly supplied by the caller.
 nonisolated struct ImportMetadataOverride: Equatable, Sendable {
     var artist: String?
     var album: String?
