@@ -1711,16 +1711,24 @@ private struct SidebarCollectionSearchField: View {
     @Binding var text: String
     let placeholder: String
     @EnvironmentObject private var themeStore: ThemeStore
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(themeStore.appForegroundPalette.secondaryColor)
+                .foregroundStyle(
+                    isSearchFocused
+                        ? themeStore.appForegroundPalette.primaryColor
+                        : themeStore.appForegroundPalette.secondaryColor
+                )
 
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .focused($isSearchFocused)
+                .focusEffectDisabled()
 
             if !text.isEmpty {
                 Button {
@@ -1737,10 +1745,14 @@ private struct SidebarCollectionSearchField: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
-            themeStore.appForegroundPalette.secondaryColor.opacity(0.10),
-            in: Capsule(style: .continuous)
+            isSearchFocused ? themeStore.selectionFill : Color.clear,
+            in: Capsule()
         )
-        .contentShape(Capsule(style: .continuous))
+        .liquidGlassPill(
+            colorScheme: colorScheme,
+            materialStyle: .regular
+        )
+        .contentShape(Capsule())
     }
 }
 
