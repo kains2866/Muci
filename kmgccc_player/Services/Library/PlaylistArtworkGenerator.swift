@@ -12,6 +12,8 @@ struct PlaylistArtworkSnapshot: Sendable {
     let artworkData: Data?
     let artworkFileURL: URL?
 
+    nonisolated var hasArtwork: Bool { artworkData?.isEmpty == false || artworkFileURL != nil }
+
     @MainActor
     init(track: Track) {
         self.id = track.id
@@ -29,7 +31,9 @@ struct PlaylistArtworkSnapshot: Sendable {
 
 actor PlaylistArtworkGenerator {
 
-    static let shared = PlaylistArtworkGenerator()
+    // Owned by one library's resolver. Only an unseeded, source-free image depends on
+    // the playlist ID alone. Manual variants and artwork-backed requests render independently.
+    private var fallbackRenders: [UUID: Task<NSImage?, Never>] = [:]
 
     /// Generates artwork with optional variation seed for manual regeneration.
     /// - variationSeed: when nil, uses deterministic hash from playlistID (for initial generation).
@@ -40,13 +44,22 @@ actor PlaylistArtworkGenerator {
         variationSeed: Int? = nil,
         priority: TaskPriority = .userInitiated
     ) async -> NSImage? {
-        return await Task.detached(priority: priority) {
+        let isInitialFallback = variationSeed == nil && !snapshots.contains(where: \.hasArtwork)
+        if isInitialFallback, let pending = fallbackRenders[playlistID] {
+            return await pending.value
+        }
+
+        let task = Task.detached(priority: priority) {
             PlaylistArtworkGenerator.generate(
                 playlistID: playlistID,
                 snapshots: snapshots,
                 variationSeed: variationSeed
             )
-        }.value
+        }
+        guard isInitialFallback else { return await task.value }
+        fallbackRenders[playlistID] = task
+        defer { fallbackRenders[playlistID] = nil }
+        return await task.value
     }
 
     func generateArtwork(
@@ -77,9 +90,7 @@ actor PlaylistArtworkGenerator {
             return nil
         }
 
-        let artSnapshots = snapshots.filter {
-            ($0.artworkData?.isEmpty == false) || $0.artworkFileURL != nil
-        }
+        let artSnapshots = snapshots.filter(\.hasArtwork)
         guard !artSnapshots.isEmpty else {
             let baseNames = ["cov1", "cov2", "cov3", "cov4"]
             logGenerator("playlistID=\(playlistID) phase=empty-playlist-fallback baseName=\(baseNames[hash % 4])")
@@ -252,7 +263,7 @@ actor PlaylistArtworkGenerator {
         )
     }
 
-    private static nonisolated func recolor(baseImage: NSImage, lut: [NSColor]) -> NSImage? {
+    static nonisolated func recolor(baseImage: NSImage, lut: [NSColor]) -> NSImage? {
         guard let tiff = baseImage.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff)
         else { return nil }
@@ -275,22 +286,26 @@ actor PlaylistArtworkGenerator {
         )
         guard let output = out else { return nil }
 
+        let deviceColors = lut.map { $0.usingColorSpace(.deviceRGB) ?? .gray }
         for y in 0..<height {
-            for x in 0..<width {
-                guard let src = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                let gray = Int(max(0, min(255, round(src.redComponent * 255))))
-                let mapped = lut[gray].usingColorSpace(.deviceRGB) ?? .gray
-                let alpha = src.alphaComponent
-                output.setColor(
-                    NSColor(
-                        calibratedRed: mapped.redComponent,
-                        green: mapped.greenComponent,
-                        blue: mapped.blueComponent,
-                        alpha: alpha
-                    ),
-                    atX: x,
-                    y: y
-                )
+            // Each pixel creates temporary AppKit colors on the detached rendering task.
+            autoreleasepool {
+                for x in 0..<width {
+                    guard let src = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                    let gray = Int(max(0, min(255, round(src.redComponent * 255))))
+                    let mapped = deviceColors[gray]
+                    let alpha = src.alphaComponent
+                    output.setColor(
+                        NSColor(
+                            calibratedRed: mapped.redComponent,
+                            green: mapped.greenComponent,
+                            blue: mapped.blueComponent,
+                            alpha: alpha
+                        ),
+                        atX: x,
+                        y: y
+                    )
+                }
             }
         }
 
@@ -342,7 +357,7 @@ actor PlaylistArtworkGenerator {
 final class DetailHeaderArtworkResolver {
     private let libraryService: LocalLibraryService
     private let paths: LibraryPaths
-    private let generator = PlaylistArtworkGenerator.shared
+    let generator = PlaylistArtworkGenerator()
 
     init(libraryService: LocalLibraryService) {
         self.libraryService = libraryService

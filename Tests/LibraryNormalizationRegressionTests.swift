@@ -39,7 +39,15 @@ struct AudioProgramAlbumContext {
 final class Track {
     let id = UUID()
     var title = ""
-    var artist = ""
+    private var artistStorage = ""
+    private(set) var artistReadCount = 0
+    var artist: String {
+        get {
+            artistReadCount += 1
+            return artistStorage
+        }
+        set { artistStorage = newValue }
+    }
     var album = ""
     var albumArtist: String?
     var artistCredits: [TrackCredit] = []
@@ -62,6 +70,10 @@ enum Log {
 @main
 struct LibraryNormalizationRegressionTests {
     static func main() {
+        if CommandLine.arguments.contains("--benchmark-artist-candidates") {
+            benchmarkArtistCandidates()
+            return
+        }
         expectComponents("福梦, Marz23", ["福梦", "Marz23"])
         expectComponents("吴青峰, AURORA", ["吴青峰", "AURORA"])
 
@@ -79,10 +91,63 @@ struct LibraryNormalizationRegressionTests {
         expect(renamed == "Fumeng, Marz23", "Expected comma-separated artist replacement to preserve the other artist")
 
         expectCollaborationMembership()
+        expectBoundedArtistArtworkCandidates()
         expectManualCreditResolution()
         expectDisplayArtistEdits()
         expectAlbumKeyContract()
         print("LibraryNormalizationRegressionTests passed")
+    }
+
+    private static func benchmarkArtistCandidates() {
+        for matchingPrefix in [true, false] {
+            let tracks = (0..<5_000).map { index in
+                let track = Track()
+                track.artist = matchingPrefix && index < 8 ? "BIGBANG, 2NE1" : "Other"
+                return track
+            }
+            var eagerTimes: [Double] = []
+            var boundedTimes: [Double] = []
+            for _ in 0..<10 {
+                let eagerStart = ProcessInfo.processInfo.systemUptime
+                let eager = Array(tracks.filter { LibraryNormalization.containsArtist("2ne1", in: $0) }.prefix(8))
+                eagerTimes.append((ProcessInfo.processInfo.systemUptime - eagerStart) * 1_000)
+                let boundedStart = ProcessInfo.processInfo.systemUptime
+                let bounded = LibraryNormalization.firstArtistTracks("2ne1", in: tracks, limit: 8)
+                boundedTimes.append((ProcessInfo.processInfo.systemUptime - boundedStart) * 1_000)
+                expect(eager.map(\.id) == bounded.map(\.id), "Expected equal eager and bounded candidates")
+            }
+            print(String(
+                format: "artist-candidates %@: eager median %.3f ms, bounded median %.3f ms",
+                matchingPrefix ? "early matches" : "no matches",
+                eagerTimes.sorted()[eagerTimes.count / 2],
+                boundedTimes.sorted()[boundedTimes.count / 2]
+            ))
+        }
+    }
+
+    private static func expectBoundedArtistArtworkCandidates() {
+        let tracks = (0..<2_000).map { index in
+            let track = Track()
+            track.artist = index < 12 ? "BIGBANG, 2NE1" : "Other"
+            return track
+        }
+        let matches = LibraryNormalization.firstArtistTracks(
+            "2ne1", in: tracks, limit: 8
+        )
+        expect(matches.map(\.id) == tracks.prefix(8).map(\.id), "Expected the first eight matching collaboration tracks")
+        expect(tracks[8...].allSatisfy { $0.artistReadCount == 0 }, "Expected matching to stop after eight results")
+        expect(
+            LibraryNormalization.firstArtistTracks("missing", in: tracks, limit: 8).isEmpty,
+            "Expected no results when the artist is absent"
+        )
+        expect(
+            LibraryNormalization.firstArtistTracks("2ne1", in: tracks, limit: 0).isEmpty,
+            "Expected no results for a zero limit"
+        )
+        expect(
+            LibraryNormalization.firstArtistTracks("2ne1", in: tracks, limit: -1).isEmpty,
+            "Expected no results for a negative limit"
+        )
     }
 
     private static func expectCollaborationMembership() {

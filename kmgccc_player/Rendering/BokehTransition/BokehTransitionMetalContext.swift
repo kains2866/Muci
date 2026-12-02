@@ -99,6 +99,19 @@ final class BokehTransitionMetalContext {
             return
         }
 
+        guard let resource = Self.locateRuntimeResource() else {
+            availability = .unavailable(
+                "runtime renderer is unavailable; using default renderer"
+            )
+            device = nil
+            commandQueue = nil
+            preparePipeline = nil
+            gatherPipeline = nil
+            presentPipeline = nil
+            manifest = nil
+            return
+        }
+
         guard let device = MTLCreateSystemDefaultDevice() else {
             availability = .unavailable("No Metal device")
             self.device = nil
@@ -113,19 +126,6 @@ final class BokehTransitionMetalContext {
             availability = .unavailable("Unable to create Metal command queue")
             self.device = device
             self.commandQueue = nil
-            preparePipeline = nil
-            gatherPipeline = nil
-            presentPipeline = nil
-            manifest = nil
-            return
-        }
-
-        guard let resource = Self.locateRuntimeResource() else {
-            availability = .unavailable(
-                "runtime renderer is unavailable; using default renderer"
-            )
-            self.device = device
-            self.commandQueue = commandQueue
             preparePipeline = nil
             gatherPipeline = nil
             presentPipeline = nil

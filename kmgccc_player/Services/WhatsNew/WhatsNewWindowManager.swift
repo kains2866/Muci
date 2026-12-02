@@ -60,7 +60,6 @@ final class WhatsNewWindowManager: NSObject, NSWindowDelegate, ObservableObject 
         panel.delegate = self
 
         let themedView = whatsNewView
-            .appPopupSurface()
             .environment(AppSettings.shared)
             .environmentObject(ThemeStore.shared)
             .tint(ThemeStore.shared.accentColor)
