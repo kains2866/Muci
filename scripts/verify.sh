@@ -188,6 +188,9 @@ run_step "Popup window chrome regression" 120 \
 run_step "Popup window chrome regression execution" 60 \
   env LLVM_PROFILE_FILE="$WORK_DIR/popup-window-chrome-regression.profraw" "$POPUP_CHROME_EXECUTABLE"
 
+run_step "Main sidebar transition regression" 120 \
+  /bin/bash "$ROOT/Tests/run_main_sidebar_transition_regression.sh"
+
 LIBRARY_COMPLETION_EXECUTABLE="$WORK_DIR/library-completion-selection-regression"
 run_step "Library completion selection regression" 180 \
   xcrun swiftc -swift-version 6 -parse-as-library \

@@ -31,10 +31,10 @@ enum AppKitMainToolbarPresentation {
         item: NSToolbarItem?,
         isSidebarVisible: Bool
     ) {
-        guard let item else { return }
-        item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: item.label)
-        item.toolTip = isSidebarVisible ? "隐藏侧边栏" : "显示侧边栏"
-        item.isEnabled = true
+        let toolTip = isSidebarVisible ? "隐藏侧边栏" : "显示侧边栏"
+        if let item, item.toolTip != toolTip {
+            item.toolTip = toolTip
+        }
     }
 
     static func syncLyricsToggle(

@@ -16,6 +16,247 @@ import XCTest
 
 @MainActor
 final class ImportPlannerCommitterTests: XCTestCase {
+    func testSelectedCompletionReportsMixedResultsAndKeepsProtectedTracksUntouched() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let repository = StubLibraryRepository()
+        let complete = (0..<1_000).map { Track(title: "Complete \($0)", ttmlLyricText: "existing") }
+        let reliable = Track(title: "Reliable")
+        let ambiguous = Track(title: "Ambiguous")
+        let unmatched = Track(title: "Unmatched")
+        let failed = Track(title: "Failed")
+        let cleared = Track(title: "Cleared")
+        cleared.markMetadataFieldsAsManual(["lyrics"])
+        let outsideSelection = Track(title: "Outside selection")
+        let selected = complete + [reliable, ambiguous, unmatched, failed, cleared]
+        await repository.addTracks(selected + [outsideSelection])
+        var queries: Set<String> = []
+        let service = ImportEnrichmentService(
+            repository: repository,
+            qqMusicCoverService: fixture.cache.qqMusicCoverService,
+            artistArtworkProviderCoordinator: fixture.cache.artistArtworkProviderCoordinator,
+            lyricsSearchCoordinator: fixture.cache.lyricsSearchCoordinator,
+            amllDBService: fixture.cache.amllDBService,
+            selectedLookup: { _, query in
+                queries.insert(query.title)
+                switch query.title {
+                case "Reliable": return .lyrics("new lyrics")
+                case "Ambiguous": return .unresolved(.ambiguous)
+                case "Unmatched": return .unresolved(.unmatched)
+                default: return .unresolved(.failed)
+                }
+            }
+        )
+
+        let ids = Set(selected.map(\.id))
+        let options = LibraryCompletionOptions(fillMetadata: false, fillLyrics: true, fillMotionArtwork: false)
+        let preview = await service.previewSelectedCompletion(trackIDs: ids, options: options)
+        XCTAssertEqual(Set(preview.keys), [reliable.id, ambiguous.id, unmatched.id, failed.id])
+        let id = try XCTUnwrap(service.startSelectedCompletion(trackIDs: ids, options: options))
+        let report = try await waitForSelectedCompletion(service, id: id)
+
+        XCTAssertEqual(report.totalCount, 4)
+        XCTAssertEqual(report.completedCount, 4)
+        XCTAssertEqual(report.unmatched, [unmatched.id: [.lyrics]])
+        XCTAssertEqual(report.ambiguous, [ambiguous.id: [.lyrics]])
+        XCTAssertEqual(report.failed, [failed.id: [.lyrics]])
+        XCTAssertEqual(queries, ["Reliable", "Ambiguous", "Unmatched", "Failed"])
+        XCTAssertEqual(reliable.ttmlLyricText, "new lyrics")
+        XCTAssertEqual(complete.first?.ttmlLyricText, "existing")
+        XCTAssertNil(cleared.ttmlLyricText)
+        XCTAssertNil(outsideSelection.ttmlLyricText)
+        let review = await service.tracksForSelectedCompletionReview(trackIDs: report.unresolvedTrackIDs)
+        XCTAssertEqual(Set(review.map(\.id)), [ambiguous.id, unmatched.id, failed.id])
+        await service.quiesce()
+    }
+
+    func testSelectedCompletionCancellationStopsQueuedAndLateResults() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let repository = StubLibraryRepository()
+        let tracks = (0..<8).map { Track(title: "Selected \($0)") }
+        await repository.addTracks(tracks)
+        var queries = 0
+        let service = ImportEnrichmentService(
+            repository: repository, maxConcurrent: 1,
+            qqMusicCoverService: fixture.cache.qqMusicCoverService,
+            artistArtworkProviderCoordinator: fixture.cache.artistArtworkProviderCoordinator,
+            lyricsSearchCoordinator: fixture.cache.lyricsSearchCoordinator,
+            amllDBService: fixture.cache.amllDBService,
+            selectedLookup: { _, _ in
+                queries += 1
+                try? await Task.sleep(for: .seconds(30))
+                return .lyrics("late result")
+            }
+        )
+        let options = LibraryCompletionOptions(fillMetadata: false, fillLyrics: true, fillMotionArtwork: false)
+        let id = try XCTUnwrap(service.startSelectedCompletion(trackIDs: Set(tracks.map(\.id)), options: options))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while queries == 0 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(queries, 1)
+        service.cancelSelectedCompletion(id: id)
+        let report = try await waitForSelectedCompletion(service, id: id)
+        XCTAssertTrue(report.isCancelled)
+        XCTAssertEqual(report.completedCount, 0)
+        XCTAssertEqual(queries, 1)
+        XCTAssertTrue(tracks.allSatisfy { $0.ttmlLyricText == nil })
+        await service.quiesce()
+    }
+
+    func testCancellingEnrichmentFencesOnlyTheRemovedTrackInASelectedBatch() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let repository = StubLibraryRepository()
+        let removed = Track(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, title: "Removed")
+        let kept = Track(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, title: "Retained")
+        await repository.addTracks([removed, kept])
+        var started: [String] = []
+        let service = ImportEnrichmentService(
+            repository: repository, maxConcurrent: 1,
+            qqMusicCoverService: fixture.cache.qqMusicCoverService,
+            artistArtworkProviderCoordinator: fixture.cache.artistArtworkProviderCoordinator,
+            lyricsSearchCoordinator: fixture.cache.lyricsSearchCoordinator,
+            amllDBService: fixture.cache.amllDBService,
+            selectedLookup: { _, query in
+                started.append(query.title)
+                if query.title == "Removed" { try? await Task.sleep(for: .seconds(1)) }
+                return .lyrics("new lyrics")
+            }
+        )
+        let options = LibraryCompletionOptions(fillMetadata: false, fillLyrics: true, fillMotionArtwork: false)
+        let id = try XCTUnwrap(service.startSelectedCompletion(trackIDs: [removed.id, kept.id], options: options))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while started.isEmpty && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(started, ["Removed"])
+        await service.cancelEnrichment(for: [removed.id])
+        let report = try await waitForSelectedCompletion(service, id: id)
+
+        XCTAssertEqual(started, ["Removed", "Retained"])
+        XCTAssertNil(removed.ttmlLyricText)
+        XCTAssertEqual(kept.ttmlLyricText, "new lyrics")
+        XCTAssertFalse(report.isCancelled)
+        await service.quiesce()
+    }
+
+    func testSelectedLyricsDoesNotTreatDifferentRecordingsOnOneAlbumAsDuplicates() {
+        let query = SelectedTrackLookupQuery(track: Track(title: "Song", artist: "Artist", album: "Album", duration: 200))
+        func candidate(_ source: String, id: String, duration: Int) -> LDDCCandidate {
+            LDDCCandidate(
+                source: source, songId: id, score: 95, title: "Song", artist: "Artist",
+                album: "Album", durationMs: duration, extra: nil
+            )
+        }
+        let first = candidate("QQMusic", id: "original", duration: 196_000)
+        let alternate = candidate("NetEase", id: "alternate", duration: 204_000)
+        let corroborated = candidate("NetEase", id: "original", duration: 196_100)
+        let sameSourceAlternative = candidate("QQMusic", id: "another", duration: 196_200)
+
+        let separate = SelectedTrackCompletionWorker.lyricMatches([first, alternate], for: query)
+        let matched = SelectedTrackCompletionWorker.lyricMatches([first, corroborated], for: query)
+        let sameSource = SelectedTrackCompletionWorker.lyricMatches([first, corroborated, sameSourceAlternative], for: query)
+        XCTAssertEqual(SelectedCompletionMatchCandidate.choose(separate, minimumScore: 75), .ambiguous)
+        XCTAssertEqual(SelectedCompletionMatchCandidate.choose(matched, minimumScore: 75), .match(0))
+        XCTAssertEqual(SelectedCompletionMatchCandidate.choose(sameSource, minimumScore: 75), .ambiguous)
+    }
+
+    func testRejectedEarlyCoverDoesNotCancelAnEligibleProvider() async throws {
+        let wrong = CoverCandidate(
+            imageData: Data([1]), source: .appleMusic, sourceItemId: "wrong",
+            width: 1200, height: 1200, confidence: 0.99
+        )
+        let exact = CoverCandidate(
+            imageData: Data([2]), source: .qqmusic, sourceItemId: "exact",
+            width: 1200, height: 1200, confidence: 0.9
+        )
+        let selected = try await AutomaticCoverLookup.select(providers: [
+            .init(source: .appleMusic, timeout: 2, search: { [wrong] }),
+            .init(source: .qqmusic, timeout: 2, search: { [exact] })
+        ], fallbackDelay: .milliseconds(30)) { $0 == exact }
+        XCTAssertEqual(selected, exact)
+    }
+
+    func testSelectedCompletionFindsAlbumBeforeCoverAndProtectsManualEdits() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let repository = StubLibraryRepository()
+        let track = Track(title: "Song", artist: "Artist", album: "", genreTags: ["existing"],
+                          language: "English", labelOrCompany: "Label", releaseDate: Date(timeIntervalSince1970: 1))
+        track.markMetadataFieldsAsManual(["genreTags"])
+        await repository.addTrack(track)
+        var attempts: [ImportEnrichmentPart] = []
+        var observedAlbum: String?
+        let detail = TrackMetadataDetail(
+            source: .qqmusic, title: "Song", artist: "Artist", album: "Album",
+            description: "Optional", genreTags: ["replacement"], language: "Spanish",
+            labelOrCompany: "Other", releaseDate: Date(), qqMusicSongMid: "song", qqMusicAlbumMid: nil,
+            imageURL: nil, duration: nil, fetchedAt: nil, confidence: 0.9
+        )
+        let service = ImportEnrichmentService(
+            repository: repository, maxConcurrent: 2,
+            qqMusicCoverService: fixture.cache.qqMusicCoverService,
+            artistArtworkProviderCoordinator: fixture.cache.artistArtworkProviderCoordinator,
+            lyricsSearchCoordinator: fixture.cache.lyricsSearchCoordinator,
+            amllDBService: fixture.cache.amllDBService,
+            selectedLookup: { part, query in
+                attempts.append(part)
+                if part == .trackMetadata { return .metadata(detail) }
+                observedAlbum = query.album
+                return .unresolved(.unmatched)
+            }
+        )
+        let options = LibraryCompletionOptions(fillMetadata: true, fillLyrics: false, fillMotionArtwork: false)
+        let id = try XCTUnwrap(service.startSelectedCompletion(trackIDs: [track.id], options: options))
+        let report = try await waitForSelectedCompletion(service, id: id)
+
+        XCTAssertEqual(attempts, [.trackMetadata, .cover])
+        XCTAssertEqual(observedAlbum, "Album")
+        XCTAssertEqual(track.album, "Album")
+        XCTAssertEqual(track.genreTags, ["existing"])
+        XCTAssertEqual(track.language, "English")
+        XCTAssertEqual(track.userDescription, "")
+        XCTAssertEqual(report.unmatched, [track.id: [.cover]])
+        await service.quiesce()
+    }
+
+    func testOptionalDescriptionAndManuallyClearedCoverDoNotTriggerCompletion() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let repository = StubLibraryRepository()
+        let track = Track(
+            title: "Song", artist: "Artist", album: "Album", genreTags: ["Genre"], language: "English",
+            labelOrCompany: "Label", releaseDate: Date(timeIntervalSince1970: 1), artworkIsUserSelected: true
+        )
+        await repository.addTrack(track)
+        let service = ImportEnrichmentService(
+            repository: repository,
+            qqMusicCoverService: fixture.cache.qqMusicCoverService,
+            artistArtworkProviderCoordinator: fixture.cache.artistArtworkProviderCoordinator,
+            lyricsSearchCoordinator: fixture.cache.lyricsSearchCoordinator,
+            amllDBService: fixture.cache.amllDBService
+        )
+        let options = LibraryCompletionOptions(fillMetadata: true, fillLyrics: false, fillMotionArtwork: false)
+        let preview = await service.previewSelectedCompletion(trackIDs: [track.id], options: options)
+        XCTAssertTrue(preview.isEmpty)
+        await service.quiesce()
+    }
+
+    private func waitForSelectedCompletion(
+        _ service: ImportEnrichmentService, id: UUID
+    ) async throws -> SelectedTrackCompletionSnapshot {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while service.selectedCompletion?.isRunning == true && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let report = try XCTUnwrap(service.selectedCompletion)
+        XCTAssertEqual(report.id, id)
+        XCTAssertFalse(report.isRunning)
+        return report
+    }
+
     func testAIFFTagPaddingIsRemovedBeforeMatchingAndSnapshots() async throws {
         let fixture = try makeFixture()
         defer { fixture.cleanup() }

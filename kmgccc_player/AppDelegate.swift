@@ -6,10 +6,6 @@
 //
 
 import AppKit
-import SwiftUI
-
-private protocol KeyboardVolumeHostingView {}
-extension NSHostingView: KeyboardVolumeHostingView {}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -142,13 +138,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installKeyboardPlaybackMonitor() {
         keyboardPlaybackMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
-            let window = event.window ?? NSApp.keyWindow
+            let keyWindow = NSApp.keyWindow
+            let window = keyWindow?.isSheet == true ? keyWindow : event.window ?? keyWindow
             if Self.routePlaybackKeyToTextInput(event, in: window) {
                 self.resetKeyboardSeekState()
                 return nil
             }
 
             if self.settingsWindowSuppressesPlaybackShortcut(event, in: window) {
+                self.resetKeyboardSeekState()
+                return nil
+            }
+
+            if Self.routePlaybackShortcutToSheet(event, in: window) {
                 self.resetKeyboardSeekState()
                 return nil
             }
@@ -173,14 +175,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let playbackCoordinator = self.playbackCoordinator,
                       NSApp.modalWindow == nil else { return event }
                 let presentation = playbackCoordinator.presentation
+                let mainWindow = AppKitMainSplitWindowController.mainWindow
                 guard let volume = Self.keyboardVolumeDestination(
-                    for: event, in: window, isAppActive: NSApp.isActive,
+                    for: event, in: window, mainWindow: mainWindow, isAppActive: NSApp.isActive,
                     volumeControlTarget: AppSettings.shared.volumeControlTarget,
                     isVolumeControlEnabled: presentation.isVolumeControlEnabled,
                     currentVolume: presentation.volume
                 ) else { return event }
                 if volume != presentation.volume {
                     playbackCoordinator.setVolume(volume)
+                }
+                if let mainWindow, mainWindow.isVisible {
+                    NotificationCenter.default.post(name: .keyboardVolumeDidAdjust, object: mainWindow)
                 }
                 return nil
             default:
@@ -192,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func keyboardVolumeDestination(
         for event: NSEvent,
         in window: NSWindow?,
+        mainWindow: NSWindow?,
         isAppActive: Bool,
         volumeControlTarget: AppSettings.VolumeControlTarget,
         isVolumeControlEnabled: Bool,
@@ -205,30 +212,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               isVolumeControlEnabled,
               currentVolume.isFinite,
               let window, window.isKeyWindow, !window.isSheet, window.attachedSheet == nil,
-              !isSettingsWindow(window),
-              canUseKeyboardVolume(in: window) else { return nil }
+              canUseKeyboardVolume(in: window, preservesListNavigation: window !== mainWindow) else { return nil }
 
         let adjustment = event.keyCode == 126 ? 0.05 : -0.05
         return VolumeControlBehavior.clamped(currentVolume + adjustment)
     }
 
-    private static func canUseKeyboardVolume(in window: NSWindow) -> Bool {
+    private static func canUseKeyboardVolume(in window: NSWindow, preservesListNavigation: Bool) -> Bool {
         let responder = window.firstResponder
-        if let responder, responder !== window {
-            guard let host = responder as? NSView,
-                  host is KeyboardVolumeHostingView else { return false }
-            var ancestor = host.superview
-            while let view = ancestor {
-                if view is NSControl || view is NSCollectionView || view is NSScrollView {
-                    return false
-                }
-                ancestor = view.superview
-            }
+        guard !isTextInputResponder(responder),
+              !(responder is NSSlider),
+              !(responder is NSStepper),
+              !(responder is NSPopUpButton),
+              !(responder is NSSegmentedControl) else { return false }
+
+        if preservesListNavigation, responder is NSTableView || responder is NSCollectionView || responder is NSScrollView {
+            return false
         }
 
         guard let focused = window.accessibilityFocusedUIElement as? any NSAccessibilityProtocol,
-              let role = focused.accessibilityRole(), role != .window else { return true }
-        return (focused as AnyObject) === responder && (role == .group || role == .splitGroup || role == .unknown)
+              let role = focused.accessibilityRole() else { return true }
+        switch role {
+        case .textField, .textArea, .comboBox, .slider, .incrementor, .popUpButton, .tabGroup, .menu, .menuItem:
+            return false
+        case .list, .outline, .row, .scrollArea, .table:
+            return !preservesListNavigation
+        default:
+            return true
+        }
     }
 
     private func dispatchPlaybackCommand(_ command: AppPlaybackCommand) -> Bool {
@@ -380,6 +391,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let responder = window?.firstResponder,
               isTextInputResponder(responder) else { return false }
         responder.keyDown(with: event)
+        return true
+    }
+
+    static func routePlaybackShortcutToSheet(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        guard let sheet = window?.isSheet == true ? window : window?.attachedSheet,
+              isPlaybackOrFullscreenShortcut(event) else { return false }
+        sheet.firstResponder?.keyDown(with: event)
         return true
     }
 

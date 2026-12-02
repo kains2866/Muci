@@ -22,6 +22,7 @@ struct PopupWindowChromeRegressionTests {
         let settings = AppPopupWindowChrome.makeSettingsWindow(
             title: "Test settings", onToggleSidebar: sidebarState.toggle
         )
+        let batchEditor = AppPopupWindowChrome.makeBatchEditorWindow(title: "Test batch editor")
         let mainWindow = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
             styleMask: [.titled, .closable],
@@ -37,7 +38,7 @@ struct PopupWindowChromeRegressionTests {
         }
 
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-            for window in [panel, settings] {
+            for window in [panel, settings, batchEditor] {
                 window.appearance = NSAppearance(named: appearance)
                 let close = window.standardWindowButton(.closeButton)
                 check(close?.isHidden == false && close?.isEnabled == true,
@@ -71,6 +72,10 @@ struct PopupWindowChromeRegressionTests {
               "Settings supports the fullscreen player entry point")
         check(settings.canBecomeKey && !settings.canBecomeMain,
               "Settings can receive keyboard input while preserving the main window")
+        check(batchEditor.styleMask.contains([.resizable, .miniaturizable]) &&
+              batchEditor.standardWindowButton(.miniaturizeButton)?.isEnabled == true &&
+              batchEditor.standardWindowButton(.zoomButton)?.isEnabled == true,
+              "The batch editor supports native minimizing and resizing")
 
         let splitView = NSHostingView(rootView: SettingsSplitView(sidebarState: sidebarState, sidebarWidth: (180, 200, 300)) {
             Text("Categories")
@@ -124,6 +129,39 @@ struct PopupWindowChromeRegressionTests {
               "Native Close runs the utility panel's cleanup once")
         check(mainDelegate.requests == 0 && mainDelegate.closes == 0,
               "Closing a utility panel does not request closing the main window")
+
+        var batchDisappeared = false
+        var batchCloseCount = 0
+        let batchPresenter = BatchTrackEditWindowPresenter()
+        let batchID = UUID()
+        let batchLibrary = TestLibraryBinding()
+        let presentedBatch = batchPresenter.present(
+            requestID: batchID, libraryGeneration: batchLibrary.$generation, onClose: { batchCloseCount += 1 }
+        ) { _ in
+            Text("Batch editor").onDisappear { batchDisappeared = true }
+        }
+        let duplicate = batchPresenter.present(onClose: { batchCloseCount += 10 }) { _ in Text("Duplicate") }
+        check(duplicate === presentedBatch && batchPresenter.requestID == batchID,
+              "A second editor request focuses the existing window without replacing its owner")
+        batchPresenter.dismiss(requestID: UUID())
+        check(batchPresenter.requestID == batchID, "A different request cannot dismiss the window")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        presentedBatch.performClose(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        check(batchDisappeared && batchCloseCount == 1,
+              "Closing the batch editor removes its SwiftUI content and runs cleanup once")
+        check(mainDelegate.requests == 0 && mainDelegate.closes == 0,
+              "Closing the batch editor leaves the main window open")
+
+        let resumedBatch = batchPresenter.present(
+            libraryGeneration: batchLibrary.$generation, onClose: { batchCloseCount += 1 }
+        ) { _ in Text("Batch editor for current library") }
+        batchLibrary.isPreparing = true
+        batchLibrary.isPreparing = false
+        check(resumedBatch.isVisible, "A batch editor survives failed library preparation")
+        batchLibrary.generation += 1
+        check(!resumedBatch.isVisible && batchCloseCount == 2,
+              "Releasing a library closes its batch editor and clears the request")
 
         var appeared = false
         var disappeared = false

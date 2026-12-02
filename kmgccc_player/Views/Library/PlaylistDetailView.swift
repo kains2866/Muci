@@ -148,15 +148,13 @@ struct PlaylistDetailView: View {
                 TrackDetailDescriptionSheet(track: track)
                     .environmentObject(themeStore)
             }
-            .sheet(
+            .batchTrackEditorWindow(
                 item: $batchEditRequest,
                 onDismiss: {
                     clearMultiselectState()
                 }
-            ) { request in
-                BatchTrackEditSheet(
-                    tracks: request.tracks
-                )
+            ) { request, requestClose in
+                BatchTrackCompletionFlow(tracks: request.tracks, onRequestClose: requestClose)
             }
             .trackDeletionConfirmation(item: $trackDeletionRequest) { tracks in
                 confirmTrackDeletion(tracks)
@@ -814,7 +812,6 @@ struct PlaylistDetailView: View {
     private func openBatchEditor() {
         let selectedTracks = selectedTracksForBatchEditor()
         guard !selectedTracks.isEmpty else { return }
-        uiState.lyricsPanelSuppressedByModal = true
         batchEditRequest = BatchEditRequest(tracks: selectedTracks)
     }
 

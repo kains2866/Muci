@@ -28,6 +28,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
     var onToolbarTrackingReady: (() -> Void)?
     private var lastMirroredSidebarWidth: CGFloat = -1
     private var lastMirroredLyricsWidth: CGFloat = -1
+    private var sidebarTransitionID: UUID?
     private var suspendedSidebarVisibilityForEmbeddedFullscreen: Bool?
     private var isEmbeddedFullscreenPaneSuppressionActive = false
     private var isApplyingInitialLayout = false
@@ -76,6 +77,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         sidebarItem.minimumThickness = Constants.Layout.sidebarMinWidth
         sidebarItem.maximumThickness = Constants.Layout.sidebarMaxWidth
         sidebarItem.canCollapse = true
+        sidebarItem.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
         sidebarItem.preferredThicknessFraction = 0.18
 
         let mainItem = NSSplitViewItem(viewController: mainController)
@@ -152,9 +154,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
     }
 
     override func toggleSidebar(_ sender: Any?) {
-        super.toggleSidebar(sender)
-        publishHomeLayoutGeometry(windowSize: view.bounds.size)
-        mirrorSplitStateToUIState(reason: "toggleSidebar")
+        setSidebarVisible(!isSidebarVisible)
     }
 
     override func toggleInspector(_ sender: Any?) {
@@ -200,24 +200,21 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             }
         }
 
-        guard visible != isSidebarVisible else {
-            if !animated, visible {
+        let policy = animated
+            ? MotionPolicy.system(accessibilityReduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            : .disabled
+        let spec = MotionTokens.standard.phaseSpec(for: .layout, duration: 0.28, bounce: 0)
+        let visibilityChanged = visible != isSidebarVisible
+        if visibilityChanged, let motion = policy.resolve(spec) {
+            animateSidebarVisibility(visible, motion: motion, preserveMirroredState: preserveMirroredState)
+        } else if visibilityChanged || (!animated && visible) {
+            sidebarItem.isCollapsed = !visible
+            if visible {
                 restoreSidebarWidthFromMirroredState()
-                forceSynchronousSplitLayout()
             }
-            publishHomeLayoutGeometry(windowSize: view.bounds.size)
-            if !preserveMirroredState {
-                mirrorSplitStateToUIState(reason: "setSidebarVisible")
-            }
-            return
+            forceSynchronousSplitLayout()
+            publishHomeLayoutGeometry(windowSize: view.bounds.size, commitDiscreteImmediately: true)
         }
-
-        applySidebarVisibility(visible, animated: animated)
-        if !animated, visible {
-            restoreSidebarWidthFromMirroredState()
-        }
-        forceSynchronousSplitLayout()
-        publishHomeLayoutGeometry(windowSize: view.bounds.size)
         if !preserveMirroredState {
             mirrorSplitStateToUIState(reason: "setSidebarVisible")
         }
@@ -315,7 +312,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         suspendedSidebarVisibilityForEmbeddedFullscreen = nil
 
         if let sidebarVisible {
-            applySidebarVisibility(sidebarVisible, animated: false)
+            sidebarItem.isCollapsed = !sidebarVisible
         }
         if let lyricsVisible {
             applyLyricsVisibility(lyricsVisible, animated: false)
@@ -410,6 +407,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         windowSize: CGSize? = nil,
         commitDiscreteImmediately: Bool = false
     ) {
+        let commitNow = commitDiscreteImmediately || sidebarTransitionID != nil
         let mainView = mainItem.viewController.view
         let mainFrame = mainView.convert(mainView.bounds, to: splitView)
         let splitBounds = splitView.bounds
@@ -430,11 +428,11 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             HomeWindowLayoutState.shared.setGeometry(
                 windowSize: windowSize,
                 centerRect: centerRect,
-                commitDiscreteImmediately: commitDiscreteImmediately
+                commitDiscreteImmediately: commitNow
             )
         } else {
             HomeWindowLayoutState.shared.setCenterRect(centerRect)
-            if commitDiscreteImmediately {
+            if commitNow {
                 HomeWindowLayoutState.shared.commitDiscreteSnapshotImmediately()
             }
         }
@@ -476,6 +474,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             uiState.lyricsVisible = lyricsVisible
         }
 
+        guard sidebarTransitionID == nil else { return }
         if sidebarVisible {
             let width = sidebarItem.viewController.view.frame.width
             if abs(width - lastMirroredSidebarWidth) > 0.5 {
@@ -493,11 +492,25 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         }
     }
 
-    private func applySidebarVisibility(_ visible: Bool, animated: Bool) {
-        if animated {
+    private func animateSidebarVisibility(_ visible: Bool, motion: MotionSpec, preserveMirroredState: Bool) {
+        let transitionID = UUID()
+        sidebarTransitionID = transitionID
+
+        let animation = motion.coreAnimation()
+        sidebarItem.animations["collapsed"] = animation
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animation.duration
             sidebarItem.animator().isCollapsed = !visible
-        } else {
-            sidebarItem.isCollapsed = !visible
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.sidebarTransitionID == transitionID else { return }
+                self.sidebarTransitionID = nil
+                self.publishHomeLayoutGeometry(windowSize: self.view.bounds.size, commitDiscreteImmediately: true)
+                if !preserveMirroredState {
+                    self.mirrorSplitStateToUIState(reason: "sidebarTransitionComplete")
+                }
+            }
         }
     }
 

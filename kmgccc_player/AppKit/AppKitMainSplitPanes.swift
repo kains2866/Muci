@@ -40,6 +40,7 @@ struct AppKitMainSidebarPaneRoot: View {
                .environment(cacheServices.netEaseCoverService)
                .environmentObject(appSession)
                .environmentObject(ThemeStore.shared)
+                .environment(\.batchTrackEditorLibraryGeneration, appSession.activeLibraryBinding.$generation)
                 .environment(\.libraryPresentedAccentColor, ThemeStore.shared.accentColor)
                 .modelContainer(appSession.sharedModelContainer)
                 .tint(ThemeStore.shared.accentColor)
@@ -577,6 +578,7 @@ struct AppKitMainContentPaneRoot: View {
             .environment(cacheServices.coverDownloadService)
             .environment(cacheServices.netEaseCoverService)
             .environmentObject(themeStore)
+            .environment(\.batchTrackEditorLibraryGeneration, appSession.activeLibraryBinding.$generation)
             .environment(\.libraryPresentedAccentColor, themeStore.accentColor)
             .modelContainer(appSession.sharedModelContainer)
             .tint(themeStore.accentColor)
@@ -770,7 +772,7 @@ struct AppKitMainWindowArtBackgroundLayer: View {
                         incomingSource: playlistPageController.haloIncomingImage,
                         sourceBlendOpacity: playlistPageController.haloSourceBlendOpacity,
                         presentationOpacity: playlistPageController.haloPresentationOpacity,
-                        xOffset: playlistHeaderBackgroundXOffset,
+                        xOffset: HomeWindowLayoutState.shared.geometry.leftInset,
                         yOffset: 32
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -835,11 +837,6 @@ struct AppKitMainWindowArtBackgroundLayer: View {
             && playlistPageController.isHeaderEffectsEnabled
             && (playlistPageController.haloCurrentImage != nil || playlistPageController.haloIncomingImage != nil)
             && !fullscreenWindowManager.usesFullscreenPlayerUI
-    }
-
-    private var playlistHeaderBackgroundXOffset: CGFloat {
-        guard appSession.uiState.sidebarVisible else { return 0 }
-        return max(appSession.uiState.sidebarLastWidth, Constants.Layout.sidebarMinWidth)
     }
 
     private func shouldShowArtBackground(playbackCoordinator: PlaybackCoordinator) -> Bool {

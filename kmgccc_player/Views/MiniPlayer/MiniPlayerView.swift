@@ -40,15 +40,19 @@ struct MiniPlayerView: View {
     @State private var trackDeletionRequest: TrackDeletionConfirmationRequest?
     @State private var isProgressHovering = false
     @State private var artworkImage: NSImage?
-    @State private var isPlaybackModeExpanded = false
+    @State private var isPlaybackModeHovered = false
     @State private var isVolumeHovering = false
     @State private var isVolumeAdjusting = false
+    @State private var keyboardVolumeRevealID: UUID?
     @State private var isShowingExternalMatchEditor = false
     @State private var isShowingMusicEnrichment = false
     @State private var showPlaybackModeRetapTip = false
 
     private var playbackModeExpandedWidth: CGFloat { 168 }
     private var playbackModeCollapsedWidth: CGFloat { 44 }
+    private var isPlaybackModeExpanded: Bool {
+        isPlaybackModeHovered && keyboardVolumeRevealID == nil
+    }
     private func playbackModeWidth(for presentation: NowPlayingPresentation) -> CGFloat {
         let expandedWidth = presentation.source.isExternal ? 150 : playbackModeExpandedWidth
         return isPlaybackModeExpanded ? expandedWidth : playbackModeCollapsedWidth
@@ -63,7 +67,9 @@ struct MiniPlayerView: View {
     private var trackInfoMinWidth: CGFloat { 32 }
     private var trackInfoMaxWidth: CGFloat { 136 }
     private var progressAreaMinWidth: CGFloat { 96 }
-    private var isVolumeExpanded: Bool { isVolumeHovering || isVolumeAdjusting }
+    private var isVolumeExpanded: Bool {
+        isVolumeHovering || isVolumeAdjusting || keyboardVolumeRevealID != nil
+    }
 
     var body: some View {
         let _ = ContextMenuDiagnostics.markBodyUpdate(
@@ -201,12 +207,26 @@ struct MiniPlayerView: View {
         .onDisappear {
             isVolumeHovering = false
             isVolumeAdjusting = false
+            keyboardVolumeRevealID = nil
             showPlaybackModeRetapTip = false
             AppPromptCoordinator.shared.finishTip(.playbackModeRetap)
         }
         .onChange(of: showPlaybackModeRetapTip) { wasPresented, isPresented in
             guard wasPresented, !isPresented else { return }
             AppPromptCoordinator.shared.finishTip(.playbackModeRetap)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .keyboardVolumeDidAdjust)) { _ in
+            FullscreenBottomControlsAnimationPolicy.animateGeometry(with: layoutAnimation) {
+                keyboardVolumeRevealID = UUID()
+            }
+        }
+        .task(id: keyboardVolumeRevealID) { [revealID = keyboardVolumeRevealID] in
+            guard let revealID else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, keyboardVolumeRevealID == revealID else { return }
+            FullscreenBottomControlsAnimationPolicy.animateGeometry(with: layoutAnimation) {
+                keyboardVolumeRevealID = nil
+            }
         }
     }
 
@@ -279,13 +299,11 @@ struct MiniPlayerView: View {
         .contentShape(Capsule())
         .onHover { hovering in
             guard isEnabled else {
-                if isPlaybackModeExpanded {
-                    isPlaybackModeExpanded = false
-                }
+                isPlaybackModeHovered = false
                 return
             }
             FullscreenBottomControlsAnimationPolicy.animateGeometry(with: layoutAnimation) {
-                isPlaybackModeExpanded = hovering
+                isPlaybackModeHovered = hovering
             }
         }
     }
@@ -602,6 +620,7 @@ struct MiniPlayerView: View {
             if !enabled {
                 isVolumeHovering = false
                 isVolumeAdjusting = false
+                keyboardVolumeRevealID = nil
             }
         }
     }

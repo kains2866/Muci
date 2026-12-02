@@ -98,9 +98,11 @@ private struct WikimediaArtistArtworkRegressionTests {
             width: 400, height: 500, matchedArtist: "宇多田ヒカル"
         )
         var results = ArtistArtworkSearch()
+        try check(!results.showsResults, "A pending search without replies must not display an empty results card")
         await ArtistArtworkSearch.find(catalog: { [catalog] }, commons: { [commons] }) { update in
             results.receive(update)
         }
+        try check(results.showsResults, "Matching portraits must reveal the chooser")
         try check(!results.isLoading && results.candidates.count == 2, "Both sources must populate one chooser")
         let catalogChoice = try require(results.candidates.first)
         let commonsChoice = try require(results.candidates.last)
@@ -109,6 +111,15 @@ private struct WikimediaArtistArtworkRegressionTests {
             "Both sources require distinct choices and Commons attribution")
 
         var partial = ArtistArtworkSearch()
+        partial.receive(.init(source: .catalog, candidates: []))
+        try check(!partial.showsResults, "An empty partial reply must not reveal a blank results card")
+        partial.receive(.init(source: .commons, candidates: [.commons(commons)]))
+        try check(partial.showsResults, "A usable portrait must be visible as soon as a source returns it")
+        var empty = ArtistArtworkSearch()
+        empty.receive(.init(source: .catalog, candidates: []))
+        empty.receive(.init(source: .commons, candidates: []))
+        try check(empty.showsResults, "A finished empty search needs its empty-state message")
+        partial = ArtistArtworkSearch()
         await ArtistArtworkSearch.find(catalog: { throw RegressionError.failed("Offline") }, commons: { [commons] }) { update in
             partial.receive(update)
         }

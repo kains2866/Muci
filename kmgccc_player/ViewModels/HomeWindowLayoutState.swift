@@ -81,19 +81,12 @@ final class HomeWindowLayoutState {
         }
     }
 
-    /// Coarse, body-friendly snapshot of the layout. Mutates only when a
-    /// discrete bucket changes, so SwiftUI views that read this property do
-    /// NOT re-evaluate on every sub-pixel resize/divider-drag tick.
-    /// Continuous geometry remains available via `geometry` for AppKit and
-    /// CALayer consumers that must track pixels precisely.
+    /// Home's positioning and sizing for a single split-view layout pass.
     struct DiscreteSnapshot: Equatable {
         var hasValidLayout: Bool
-        /// Center column width quantized to a coarse bucket (16pt steps), so
-        /// content-mode-dependent paddings/font sizes only change in distinct
-        /// jumps during resize, not every frame.
-        var contentWidthBucket: Int
-        var leftInset: Int
-        var rightInset: Int
+        var contentWidth: CGFloat
+        var leftInset: CGFloat
+        var rightInset: CGFloat
         var mode: ModeBucket
 
         enum ModeBucket: Int {
@@ -105,7 +98,7 @@ final class HomeWindowLayoutState {
 
         static let empty = DiscreteSnapshot(
             hasValidLayout: false,
-            contentWidthBucket: 0,
+            contentWidth: 0,
             leftInset: 0,
             rightInset: 0,
             mode: .wide
@@ -113,22 +106,11 @@ final class HomeWindowLayoutState {
     }
 
     /// Live window + center-pane geometry in window-content coordinates.
-    var geometry: Geometry = .empty {
-        didSet {
-            geometryPublisher.send(geometry)
-            let next = Self.makeDiscreteSnapshot(from: geometry)
-            scheduleDiscreteSnapshotCommit(target: next)
-        }
-    }
+    private(set) var geometry: Geometry = .empty
 
-    /// Coarse layout snapshot for SwiftUI body consumers. Only changes when
-    /// a discrete bucket flips (mode tier, integer pane insets, 16pt content
-    /// width steps) AND the geometry has been quiet for at least
-    /// `snapshotDebounceInterval`. The debounce keeps live-resize and
-    /// sidebar/lyrics pane animations from invalidating Home's body 12-25
-    /// times per gesture; pixel-precise live geometry is still available
-    /// via `geometry` / `geometryPublisher` for AppKit/CALayer consumers.
-    var discreteSnapshot: DiscreteSnapshot = .empty
+    /// Sidebar toggles publish on each native animation frame. Ordinary
+    /// window resizes and divider drags continue to coalesce updates.
+    private(set) var discreteSnapshot: DiscreteSnapshot = .empty
 
     /// Continuous-geometry pipe for AppKit/CALayer consumers (e.g. the Home
     /// ambient shape layer host). Bypasses SwiftUI observation so live resize
@@ -136,10 +118,7 @@ final class HomeWindowLayoutState {
     @ObservationIgnored
     let geometryPublisher = CurrentValueSubject<Geometry, Never>(.empty)
 
-    /// Trailing-edge debounce window for committing `discreteSnapshot`. Long
-    /// enough to absorb a live window resize and a 250ms sidebar/lyrics
-    /// `animator()` toggle, short enough that the user perceives the final
-    /// settled snapshot as snapping into place immediately after they let go.
+    /// Trailing-edge debounce for layouts outside of sidebar toggles.
     @ObservationIgnored
     private static let snapshotDebounceInterval: TimeInterval = 0.12
 
@@ -149,44 +128,45 @@ final class HomeWindowLayoutState {
     @ObservationIgnored
     private var discreteSnapshotCommitWorkItem: DispatchWorkItem?
 
-    private static let contentWidthBucketStep: CGFloat = 16
-    /// Step size for `leftInset` / `rightInset` quantization. Sidebar /
-    /// lyrics toggles animate over ~250ms with the divider sliding a few
-    /// hundred points; quantizing to 8pt drops body-invalidation frequency
-    /// from per-pixel to per-8pt, which is below the perceptible alignment
-    /// threshold during an animation.
-    private static let insetBucketStep: CGFloat = 8
-
     private static func makeDiscreteSnapshot(from g: Geometry) -> DiscreteSnapshot {
         guard g.hasValidLayout else { return .empty }
-        let centerW = g.centerWidth
+        // Use the space available with a standard-width sidebar for sizing
+        // tiers so toggling it keeps the same cards and section heights.
+        let sizingWidth = g.centerMaxXInWindow - Constants.Layout.sidebarDefaultWidth
         let modeBucket: DiscreteSnapshot.ModeBucket
-        if centerW >= 980 {
+        if sizingWidth >= 980 {
             modeBucket = .wide
-        } else if centerW >= 720 {
+        } else if sizingWidth >= 720 {
             modeBucket = .medium
-        } else if centerW >= 560 {
+        } else if sizingWidth >= 560 {
             modeBucket = .compact
         } else {
             modeBucket = .narrow
         }
         return DiscreteSnapshot(
             hasValidLayout: true,
-            contentWidthBucket: Int((centerW / contentWidthBucketStep).rounded()),
-            leftInset: Int((g.leftInset / insetBucketStep).rounded()) * Int(insetBucketStep),
-            rightInset: Int((g.rightInset / insetBucketStep).rounded()) * Int(insetBucketStep),
+            contentWidth: g.centerWidth,
+            leftInset: g.leftInset,
+            rightInset: g.rightInset,
             mode: modeBucket
         )
     }
 
-    /// Coalesce `discreteSnapshot` updates so a live window resize or a
-    /// 250ms sidebar/lyrics pane animation does not invalidate Home's
-    /// SwiftUI body on every quantized bucket flip. First valid snapshot
-    /// commits immediately so initial layout is correct; subsequent
-    /// changes are committed after the geometry has been quiet for
-    /// `snapshotDebounceInterval`. If a flip back to the current value
-    /// arrives during the debounce window, any pending commit is
-    /// cancelled so no body invalidation is queued.
+    private func updateGeometry(_ next: Geometry, commitDiscreteImmediately: Bool = false) {
+        if next != geometry {
+            geometry = next
+            geometryPublisher.send(next)
+            if !commitDiscreteImmediately {
+                scheduleDiscreteSnapshotCommit(target: Self.makeDiscreteSnapshot(from: next))
+            }
+        }
+        if commitDiscreteImmediately {
+            commitDiscreteSnapshotImmediately()
+        }
+    }
+
+    /// First valid layout commits immediately. Subsequent changes wait for
+    /// the geometry to settle unless the split controller requests a live update.
     private func scheduleDiscreteSnapshotCommit(target: DiscreteSnapshot) {
         if target == discreteSnapshot {
             discreteSnapshotCommitWorkItem?.cancel()
@@ -221,10 +201,6 @@ final class HomeWindowLayoutState {
         )
     }
 
-    /// Fullscreen exit restores AppKit pane frames synchronously, then lets
-    /// Home render again. In that narrow handoff the normal debounce would
-    /// keep the old "panes hidden" width alive for one more beat, so commit
-    /// the snapshot from the just-published geometry immediately.
     func commitDiscreteSnapshotImmediately() {
         discreteSnapshotCommitWorkItem?.cancel()
         discreteSnapshotCommitWorkItem = nil
@@ -288,7 +264,7 @@ final class HomeWindowLayoutState {
         var next = geometry
         next.windowWidth = quantizedSize.width
         next.windowHeight = quantizedSize.height
-        geometry = next
+        updateGeometry(next)
     }
 
     func setGeometry(
@@ -304,21 +280,7 @@ final class HomeWindowLayoutState {
         let maxX = quantize(centerRect.maxX, step: layoutEpsilon)
         let minY = quantize(centerRect.minY, step: layoutEpsilon)
         let maxY = quantize(centerRect.maxY, step: layoutEpsilon)
-        let hasChanged =
-            abs(geometry.windowWidth - quantizedSize.width) >= layoutEpsilon
-                || abs(geometry.windowHeight - quantizedSize.height) >= layoutEpsilon
-                || abs(geometry.centerMinXInWindow - minX) >= layoutEpsilon
-                || abs(geometry.centerMaxXInWindow - maxX) >= layoutEpsilon
-                || abs(geometry.centerMinYInWindow - minY) >= layoutEpsilon
-                || abs(geometry.centerMaxYInWindow - maxY) >= layoutEpsilon
-        guard hasChanged else {
-            if commitDiscreteImmediately {
-                commitDiscreteSnapshotImmediately()
-            }
-            return
-        }
-
-        geometry = Geometry(
+        let next = Geometry(
             windowWidth: quantizedSize.width,
             windowHeight: quantizedSize.height,
             centerMinXInWindow: minX,
@@ -326,9 +288,7 @@ final class HomeWindowLayoutState {
             centerMinYInWindow: minY,
             centerMaxYInWindow: maxY
         )
-        if commitDiscreteImmediately {
-            commitDiscreteSnapshotImmediately()
-        }
+        updateGeometry(next, commitDiscreteImmediately: commitDiscreteImmediately)
     }
 
     func setCenterRect(_ rect: CGRect) {
@@ -347,7 +307,7 @@ final class HomeWindowLayoutState {
         next.centerMaxXInWindow = maxX
         next.centerMinYInWindow = minY
         next.centerMaxYInWindow = maxY
-        geometry = next
+        updateGeometry(next)
     }
 
     func setHomeMode(_ active: Bool) {

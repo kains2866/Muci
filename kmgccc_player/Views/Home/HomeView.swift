@@ -248,8 +248,8 @@ struct HomeView: View {
 
     private var startupLoadingView: some View {
         let snap = layout.discreteSnapshot
-        let leftInset = snap.hasValidLayout ? CGFloat(snap.leftInset) : 0
-        let rightInset = snap.hasValidLayout ? CGFloat(snap.rightInset) : 0
+        let leftInset = snap.leftInset
+        let rightInset = snap.rightInset
 
         return HStack(spacing: 0) {
             Color.clear
@@ -273,25 +273,12 @@ struct HomeView: View {
     }
 
     private func scrollContent(theme: HomeThemeSnapshot) -> some View {
-        // Read only the discrete layout snapshot. This intentionally avoids
-        // touching `layout.geometry` so sub-pixel resize / divider-drag ticks
-        // do NOT invalidate this body. The continuous geometry pipe is read
-        // directly from AppKit by `HomeAmbientRootView` via a Combine
-        // publisher on `HomeWindowLayoutState`.
         let snap = layout.discreteSnapshot
         let mode = HomeLayoutMode.from(snap.mode)
         let hPad = mode.horizontalPadding
-        let leftInset = CGFloat(snap.leftInset)
-        let rightInset = CGFloat(snap.rightInset)
-        let centerLeftPad = leftInset + hPad
-        let centerRightPad = rightInset + hPad
-        // Layout mode follows the center column width so card sizes match
-        // the visible center area, not the full window width. Mode is
-        // computed from the raw geometry inside `HomeWindowLayoutState` so
-        // tier thresholds (560/720/980) are evaluated against pixel-precise
-        // input rather than the 16pt-bucketed centerW used for layout.
-        let centerW = CGFloat(snap.contentWidthBucket) * 16
-        let contentWidth = max(200, centerW - hPad * 2)
+        let centerLeftPad = snap.leftInset + hPad
+        let centerRightPad = snap.rightInset + hPad
+        let contentWidth = max(200, snap.contentWidth - hPad * 2)
 
         return ZStack(alignment: .topLeading) {
             if snap.hasValidLayout {

@@ -168,6 +168,7 @@ final class AppKitMainToolbarController: NSObject,
         observeSearchText()
         observeMultiselectState()
         observeContentMode()
+        observeSidebarVisibility()
         observeLyricsVisibility()
         observeEmbeddedFullscreenMode()
         observeLibrarySearchResetTrigger()
@@ -570,9 +571,7 @@ final class AppKitMainToolbarController: NSObject,
     @objc
     private func handleSidebarToggle(_ sender: NSToolbarItem) {
         guard isCurrentToolbarAttached else { return }
-        guard let splitViewController else { return }
-        splitViewController.setSidebarVisible(!splitViewController.isSidebarVisible)
-        syncSidebarToggleItemPresentation()
+        splitViewController?.toggleSidebar(sender)
     }
 
     @objc
@@ -1400,6 +1399,20 @@ final class AppKitMainToolbarController: NSObject,
                 self.syncSearchPlaceholder()
                 self.validateCurrentToolbarVisibleItems()
                 self.observeContentMode()
+            }
+        }
+    }
+
+    private func observeSidebarVisibility() {
+        guard isCurrentToolbarAttached, let uiState = appSession?.uiState else { return }
+        let generation = attachmentGeneration
+        withObservationTracking {
+            _ = uiState.sidebarVisible
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isCurrentAttachment(generation) else { return }
+                self.syncSidebarToggleItemPresentation()
+                self.observeSidebarVisibility()
             }
         }
     }

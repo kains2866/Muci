@@ -10,6 +10,7 @@
 
 import AppKit
 import ImageIO
+import MotionKit
 import PopupKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -1009,6 +1010,7 @@ struct ArtistInfoEditSheet: View {
     let entry: ArtistEntry
     let onSaved: () -> Void
 
+    @FocusState private var isSheetFocusAnchorFocused: Bool
     @State private var displayName = ""
     @State private var description = ""
     @State private var genreTagsText = ""
@@ -1062,12 +1064,15 @@ struct ArtistInfoEditSheet: View {
                     isGeneratingArtwork: isArtworkGenerationInFlight,
                     generateArtwork: { generateArtwork() },
                     selectCandidate: { _ in },
-                    artistChooser: ArtistArtworkCandidateChooser(
-                        results: artworkSearch,
-                        selectedID: artworkSelection?.candidate.id,
-                        currentAttribution: artworkSelection == nil && artworkData == entry.artworkData ? entry.artworkAttribution : nil,
-                        select: selectArtistArtwork
-                    )
+                    currentAttribution: artworkSelection == nil && artworkData == entry.artworkData ? entry.artworkAttribution : nil,
+                    artistChooser: artworkSearch.flatMap { results in
+                        guard results.showsResults else { return nil }
+                        return ArtistArtworkCandidateChooser(
+                            results: results,
+                            selectedID: artworkSelection?.candidate.id,
+                            select: selectArtistArtwork
+                        )
+                    }
                 )
                 SettingsSection("基础信息") {
                     labeledField("艺人名称", prompt: "艺人名称", text: $displayName)
@@ -1112,6 +1117,15 @@ struct ArtistInfoEditSheet: View {
                 ])
             }
         }
+        .background(alignment: .topLeading) {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .focusable()
+                .focused($isSheetFocusAnchorFocused)
+                .focusEffectDisabled()
+                .accessibilityHidden(true)
+        }
+        .defaultFocus($isSheetFocusAnchorFocused, true)
         .tint(themeStore.accentColor)
         .onAppear(perform: load)
         .onDisappear {
@@ -1826,9 +1840,11 @@ private func artworkEditor(
     isGeneratingArtwork: Bool,
     generateArtwork: (() -> Void)?,
     selectCandidate: @escaping (CoverCandidate) -> Void,
+    currentAttribution: WikimediaArtistArtworkAttribution? = nil,
     artistChooser: ArtistArtworkCandidateChooser? = nil
 ) -> some View {
-    SettingsSection("封面") {
+    let isBusy = isLoading || isGeneratingArtwork
+    return SettingsSection("封面") {
         HStack(spacing: 16) {
             ZStack {
                 Group {
@@ -1839,19 +1855,16 @@ private func artworkEditor(
                     } else if let fileURL {
                         ArtworkEditorFilePreview(
                             fileURL: fileURL,
-                            derivativeStore: derivativeStore
+                            derivativeStore: derivativeStore,
+                            showsPlaceholder: !isBusy
                         )
-                    } else {
+                    } else if !isBusy {
                         Image(systemName: "photo")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
                     }
                 }
-                .frame(width: 100, height: 100)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                if isLoading || isGeneratingArtwork {
+                if isBusy {
                     ProgressView()
                         .controlSize(.small)
                         .padding(8)
@@ -1859,6 +1872,9 @@ private func artworkEditor(
                         .clipShape(Circle())
                 }
             }
+            .frame(width: 100, height: 100)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 8) {
                 Button("选择图片", action: chooseImage)
@@ -1882,6 +1898,10 @@ private func artworkEditor(
                         .font(.system(size: SettingsStyleTokens.descriptionFontSize))
                         .foregroundStyle(.red)
                 }
+
+                if let currentAttribution {
+                    WikimediaArtworkCredit(attribution: currentAttribution)
+                }
             }
 
             if !candidates.isEmpty {
@@ -1894,13 +1914,16 @@ private func artworkEditor(
         }
         if let artistChooser {
             artistChooser
+                .transition(.opacity)
         }
     }
+    .motionAnimation(.layout, value: artistChooser != nil)
 }
 
 private struct ArtworkEditorFilePreview: View {
     let fileURL: URL
     let derivativeStore: ArtworkDerivativeCacheStore
+    let showsPlaceholder: Bool
 
     @State private var image: NSImage?
 
@@ -1917,10 +1940,12 @@ private struct ArtworkEditorFilePreview: View {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else {
+            } else if showsPlaceholder {
                 Image(systemName: "photo")
                     .font(.largeTitle)
                     .foregroundStyle(.secondary)
+            } else {
+                Color.clear
             }
         }
         .task(id: cacheKey) {

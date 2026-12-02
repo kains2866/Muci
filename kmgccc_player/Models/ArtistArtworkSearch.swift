@@ -79,6 +79,7 @@ nonisolated struct ArtistArtworkSearch {
     var candidates: [ArtistArtworkCandidate] {
         Source.allCases.flatMap { replies[$0]?.candidates ?? [] }
     }
+    var showsResults: Bool { !isLoading || !candidates.isEmpty || !failures.isEmpty }
 
     mutating func receive(_ update: Update) { replies[update.source] = update }
 

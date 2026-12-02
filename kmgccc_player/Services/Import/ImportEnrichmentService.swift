@@ -69,6 +69,7 @@ nonisolated private enum ImportEnrichmentPartState: String, Sendable {
 nonisolated private struct ImportEnrichmentPartRequest: Sendable, Hashable {
     let trackID: UUID
     let part: ImportEnrichmentPart
+    var selectedCompletionID: UUID? = nil
 }
 
 nonisolated private struct ImportEnrichmentItemState: Sendable {
@@ -302,6 +303,7 @@ final class ImportEnrichmentService {
     private let lyricsSearchCoordinator: LyricsSearchCoordinator
     private let amllDBService: AMLLDBService
     private let musicEnrichmentService: MusicEnrichmentService?
+    private let selectedLookup: (@MainActor (ImportEnrichmentPart, SelectedTrackLookupQuery) async -> SelectedCompletionLookup)?
     private let maxConcurrent: Int
     private let maxAttemptsPerPart = 2
     /// A lookup that cannot get a background network slot within this window
@@ -331,6 +333,36 @@ final class ImportEnrichmentService {
     private var isFlushing = false
     private var entryUpdateLocks: Set<String> = []
     private var entryUpdateWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+
+    private final class SelectedCompletionBatch {
+        let id: UUID
+        let totalCount: Int
+        var remaining: [UUID: Set<ImportEnrichmentPart>]
+        var findings: [UUID: [ImportEnrichmentPart: SelectedCompletionPartResult]] = [:]
+        var completedCount = 0
+        var isCancelled = false
+        var isDraining = false
+
+        init(id: UUID, remaining: [UUID: Set<ImportEnrichmentPart>]) {
+            self.id = id
+            self.totalCount = remaining.count
+            self.remaining = remaining
+        }
+
+        var snapshot: SelectedTrackCompletionSnapshot {
+            SelectedTrackCompletionSnapshot(
+                id: id, totalCount: totalCount, completedCount: completedCount,
+                isRunning: isCancelled ? isDraining : !remaining.isEmpty, isCancelled: isCancelled, findings: findings
+            )
+        }
+    }
+
+    private(set) var selectedCompletion: SelectedTrackCompletionSnapshot?
+    @ObservationIgnored private var selectedCompletionBatch: SelectedCompletionBatch?
+    @ObservationIgnored private var selectedCompletionPreparation: Task<Void, Never>?
+    @ObservationIgnored private var selectedRunningTrackIDs: Set<UUID> = []
+    @ObservationIgnored private var selectedPersistingTrackIDs: Set<UUID> = []
+    @ObservationIgnored private var selectedCompletionExcludedTrackIDs: Set<UUID> = []
 
     // Batch-level deduplication for artist/album enrichment
     private var enqueuedArtistMetadata: Set<String> = []
@@ -374,7 +406,8 @@ final class ImportEnrichmentService {
         lyricsSearchCoordinator: LyricsSearchCoordinator,
         amllDBService: AMLLDBService,
         musicEnrichmentService: MusicEnrichmentService? = nil,
-        paths: LibraryPaths? = nil
+        paths: LibraryPaths? = nil,
+        selectedLookup: (@MainActor (ImportEnrichmentPart, SelectedTrackLookupQuery) async -> SelectedCompletionLookup)? = nil
     ) {
         self.paths = paths
         self.repository = repository
@@ -384,6 +417,7 @@ final class ImportEnrichmentService {
         self.lyricsSearchCoordinator = lyricsSearchCoordinator
         self.amllDBService = amllDBService
         self.musicEnrichmentService = musicEnrichmentService
+        self.selectedLookup = selectedLookup
         self.maxConcurrent = max(1, maxConcurrent)
         if let paths {
             let file = Self.ledgerURL(paths)
@@ -491,13 +525,14 @@ final class ImportEnrichmentService {
     func cancelEnrichment(for trackIDs: Set<UUID>, preservingLibraryCompletion: Bool = false) async {
         guard !trackIDs.isEmpty else { return }
 
+        var cancelledTasks = preservingLibraryCompletion ? [] : cancelSelectedCompletion(for: trackIDs)
         let retained = preservingLibraryCompletion ? Dictionary(uniqueKeysWithValues: trackIDs.compactMap { id in
             itemStates[id].map { (id, $0.libraryCompletionParts) }
         }) : [:]
         let shouldCancel: (ImportEnrichmentPartRequest) -> Bool = { request in
-            trackIDs.contains(request.trackID) && !(retained[request.trackID]?.contains(request.part) ?? false)
+            request.selectedCompletionID == nil && trackIDs.contains(request.trackID)
+                && !(retained[request.trackID]?.contains(request.part) ?? false)
         }
-        var cancelledTasks: [Task<Void, Never>] = []
         queue.removeAll(where: shouldCancel)
         queuedRequests = queuedRequests.filter { !shouldCancel($0) }
         runningRequests = runningRequests.filter { !shouldCancel($0) }
@@ -552,6 +587,31 @@ final class ImportEnrichmentService {
         )
     }
 
+    private func cancelSelectedCompletion(for trackIDs: Set<UUID>) -> [Task<Void, Never>] {
+        if selectedCompletionPreparation != nil {
+            selectedCompletionExcludedTrackIDs.formUnion(trackIDs)
+        }
+        if let batch = selectedCompletionBatch {
+            let cancelled = queuedRequests.filter {
+                $0.selectedCompletionID == batch.id && trackIDs.contains($0.trackID)
+            }
+            queue.removeAll { cancelled.contains($0) }
+            queuedRequests.subtract(cancelled)
+            for trackID in trackIDs {
+                if batch.remaining.removeValue(forKey: trackID) != nil { batch.completedCount += 1 }
+                batch.findings[trackID] = nil
+            }
+            selectedCompletion = batch.snapshot
+            if selectedCompletion?.isRunning == false { selectedCompletionBatch = nil }
+        }
+
+        return activeTasks.compactMap { request, task in
+            guard request.selectedCompletionID != nil, trackIDs.contains(request.trackID) else { return nil }
+            task.cancel()
+            return selectedPersistingTrackIDs.contains(request.trackID) ? task : nil
+        }
+    }
+
     /// Waits only for this import's queued work, including sidecar flushes.
     /// Existing UI imports and unrelated enrichment are not part of the wait.
     func waitForEnrichment(for trackIDs: Set<UUID>) async throws -> [String] {
@@ -580,6 +640,102 @@ final class ImportEnrichmentService {
         guard options.hasSelection, !isClosed else { return }
         let tracks = await repository.fetchTracks(in: nil)
         await enqueueTracks(tracks, resumeOnly: false, options: options)
+    }
+
+    func previewSelectedCompletion(
+        trackIDs: Set<UUID>, options: LibraryCompletionOptions
+    ) async -> [UUID: Set<ImportEnrichmentPart>] {
+        let parts = options.selectedTrackParts
+        guard !isClosed, !trackIDs.isEmpty, !parts.isEmpty else { return [:] }
+        let tracks = await tracksForSelectedCompletionReview(trackIDs: trackIDs)
+        var eligible: [UUID: Set<ImportEnrichmentPart>] = [:]
+        for track in tracks {
+            let missingParts = parts.filter { selectedCompletionNeeds($0, track: track) }
+            if !missingParts.isEmpty { eligible[track.id] = missingParts }
+        }
+        return eligible
+    }
+
+    func tracksForSelectedCompletionReview(trackIDs: Set<UUID>) async -> [Track] {
+        guard !isClosed, !trackIDs.isEmpty, !Task.isCancelled else { return [] }
+        let tracks = await repository.fetchTracks(ids: Array(trackIDs))
+        guard !isClosed, !Task.isCancelled else { return [] }
+        return tracks.filter { trackIDs.contains($0.id) }
+    }
+
+    @discardableResult
+    func startSelectedCompletion(trackIDs: Set<UUID>, options: LibraryCompletionOptions) -> UUID? {
+        guard !isClosed, !trackIDs.isEmpty, !options.selectedTrackParts.isEmpty,
+              selectedCompletion?.isRunning != true else { return nil }
+        let id = UUID()
+        selectedCompletionExcludedTrackIDs.removeAll()
+        selectedCompletion = SelectedTrackCompletionSnapshot(id: id, totalCount: trackIDs.count)
+        selectedCompletionPreparation = Task { [weak self] in
+            guard let self else { return }
+            let preview = await previewSelectedCompletion(trackIDs: trackIDs, options: options)
+            guard isSelectedCompletionActive(id), !Task.isCancelled else { return }
+            selectedCompletionPreparation = nil
+            let eligible = preview.filter { !selectedCompletionExcludedTrackIDs.contains($0.key) }
+            selectedCompletionExcludedTrackIDs.removeAll()
+            let batch = SelectedCompletionBatch(id: id, remaining: eligible)
+            selectedCompletionBatch = eligible.isEmpty ? nil : batch
+            selectedCompletion = batch.snapshot
+            for trackID in eligible.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
+                for part in [ImportEnrichmentPart.trackMetadata, .cover, .lyrics]
+                where eligible[trackID]?.contains(part) == true {
+                    let request = ImportEnrichmentPartRequest(trackID: trackID, part: part, selectedCompletionID: id)
+                    queue.append(request)
+                    queuedRequests.insert(request)
+                }
+            }
+            drainQueueIfPossible()
+        }
+        return id
+    }
+
+    func cancelSelectedCompletion(id: UUID) {
+        guard isSelectedCompletionActive(id), let snapshot = selectedCompletion else { return }
+        selectedCompletionPreparation?.cancel()
+        selectedCompletionPreparation = nil
+        let cancelledRequests = queuedRequests.filter { $0.selectedCompletionID == id }
+        queue.removeAll { cancelledRequests.contains($0) }
+        queuedRequests.subtract(cancelledRequests)
+        for (request, task) in activeTasks where request.selectedCompletionID == id {
+            task.cancel()
+        }
+        if let batch = selectedCompletionBatch, batch.id == id {
+            batch.isCancelled = true
+            batch.isDraining = runningRequests.contains { $0.selectedCompletionID == id }
+            selectedCompletion = batch.snapshot
+            if !batch.isDraining { selectedCompletionBatch = nil }
+        } else {
+            selectedCompletion = SelectedTrackCompletionSnapshot(
+                id: id, totalCount: snapshot.totalCount, isRunning: false, isCancelled: true
+            )
+        }
+        drainQueueIfPossible()
+    }
+
+    private func isSelectedCompletionActive(_ id: UUID) -> Bool {
+        !isClosed && selectedCompletion?.id == id && selectedCompletion?.isRunning == true
+            && selectedCompletion?.isCancelled == false
+    }
+
+    private func isSelectedCompletionActive(_ id: UUID, for trackID: UUID) -> Bool {
+        isSelectedCompletionActive(id) && selectedCompletionBatch?.remaining[trackID] != nil
+    }
+
+    private func selectedCompletionNeeds(_ part: ImportEnrichmentPart, track: Track) -> Bool {
+        switch part {
+        case .lyrics:
+            Self.needsLyrics(track)
+        case .cover:
+            !track.hasArtwork && track.artworkIsUserSelected != true && !track.isMetadataFieldManual("artwork")
+        case .trackMetadata:
+            trackMetadataIsMissing(track, canFillAlbum: track.mediaSelection?.albumTitle?.isEmpty != false)
+        default:
+            false
+        }
     }
 
     func enqueueTracks(_ tracks: [Track], resumeOnly: Bool = false) async {
@@ -770,8 +926,8 @@ final class ImportEnrichmentService {
         return initial
     }
 
-    private func trackMetadataIsMissing(_ track: Track) -> Bool {
-        (!track.isMetadataFieldManual("album") && MetadataDetailApplicator.shouldFillMissingAlbum(track.album))
+    private func trackMetadataIsMissing(_ track: Track, canFillAlbum: Bool = true) -> Bool {
+        (canFillAlbum && !track.isMetadataFieldManual("album") && MetadataDetailApplicator.shouldFillMissingAlbum(track.album))
             || (!track.isMetadataFieldManual("genreTags") && track.genreTags.isEmpty)
             || (!track.isMetadataFieldManual("language") && track.language.isEmpty)
             || (!track.isMetadataFieldManual("labelOrCompany") && track.labelOrCompany.isEmpty)
@@ -1241,9 +1397,17 @@ final class ImportEnrichmentService {
                 category: .import
             )
         }
-        while runningRequests.count < maxConcurrent, queue.isEmpty == false {
-            let request = queue.removeFirst()
+        while runningRequests.count < maxConcurrent,
+              let index = queue.firstIndex(where: canStartRequest) {
+            let request = queue.remove(at: index)
             queuedRequests.remove(request)
+
+            if request.selectedCompletionID != nil {
+                runningRequests.insert(request)
+                selectedRunningTrackIDs.insert(request.trackID)
+                startSelectedRequest(request)
+                continue
+            }
 
             guard let track = trackByID[request.trackID], var state = itemStates[request.trackID] else {
                 continue
@@ -1289,6 +1453,169 @@ final class ImportEnrichmentService {
             start(request: request, track: track, state: state)
         }
         diagnoseStalledQueue(context: "drain")
+    }
+
+    private func canStartRequest(_ request: ImportEnrichmentPartRequest) -> Bool {
+        guard !selectedRunningTrackIDs.contains(request.trackID) else { return false }
+        guard request.selectedCompletionID != nil else { return true }
+        return pendingFlushPatches[request.trackID] == nil && !runningRequests.contains {
+            $0.trackID == request.trackID
+        }
+    }
+
+    private func startSelectedRequest(_ request: ImportEnrichmentPartRequest) {
+        activeTasks[request] = Task(priority: .utility) {
+            let outcome = await self.runSelectedRequest(request)
+            self.finishSelectedRequest(request, outcome: outcome)
+        }
+    }
+
+    private func runSelectedRequest(_ request: ImportEnrichmentPartRequest) async -> SelectedCompletionPartResult {
+        guard let id = request.selectedCompletionID, isSelectedCompletionActive(id, for: request.trackID), !Task.isCancelled,
+              let track = await tracksForSelectedCompletionReview(trackIDs: [request.trackID]).first,
+              isSelectedCompletionActive(id, for: request.trackID), selectedCompletionNeeds(request.part, track: track)
+        else { return .skipped }
+
+        let query = SelectedTrackLookupQuery(track: track)
+        let expectedQuery = queryToken(for: track)
+        do {
+            let lookup = try await withSelectedCompletionNetworkLease {
+                if let selectedLookup { return await selectedLookup(request.part, query) }
+                switch request.part {
+                case .lyrics:
+                    return await SelectedTrackCompletionWorker.fetchLyrics(
+                        query, coordinator: lyricsSearchCoordinator, amllDB: amllDBService
+                    )
+                case .cover:
+                    return await SelectedTrackCompletionWorker.fetchCover(query, qqMusic: qqMusicCoverService)
+                case .trackMetadata:
+                    return await SelectedTrackCompletionWorker.fetchMetadata(query)
+                default:
+                    return .unresolved(.skipped)
+                }
+            }
+            guard isSelectedCompletionActive(id, for: request.trackID), !Task.isCancelled else { return .skipped }
+            if case .unresolved(let outcome) = lookup {
+                guard let current = await tracksForSelectedCompletionReview(trackIDs: [request.trackID]).first,
+                      isSelectedCompletionActive(id, for: request.trackID), selectedCompletionNeeds(request.part, track: current)
+                else { return .skipped }
+                return expectedQuery == queryToken(for: current) ? outcome : .ambiguous
+            }
+            let commit: @MainActor () async -> SelectedCompletionPartResult = {
+                guard self.isSelectedCompletionActive(id, for: request.trackID),
+                      let current = await self.tracksForSelectedCompletionReview(trackIDs: [request.trackID]).first,
+                      self.isSelectedCompletionActive(id, for: request.trackID), self.selectedCompletionNeeds(request.part, track: current)
+                else { return .skipped }
+                guard expectedQuery == self.queryToken(for: current) else { return .ambiguous }
+                return await self.persistSelectedLookup(lookup, track: current)
+            }
+            if let mutationCoordinator {
+                return try await mutationCoordinator.run(
+                    kind: .enrichmentCommit, targetIDs: [request.trackID.uuidString], commit
+                )
+            }
+            return await commit()
+        } catch is CancellationError {
+            return .skipped
+        } catch {
+            Log.warning("[ImportEnrichment] selected track commit failed: \(error)", category: .import)
+            return .failed
+        }
+    }
+
+    private func withSelectedCompletionNetworkLease(
+        _ lookup: () async -> SelectedCompletionLookup
+    ) async throws -> SelectedCompletionLookup {
+        let acquisition = await backgroundLender.acquireLease(
+            domain: .importEnrichment, priority: .userRequested, resources: [.network],
+            waitTimeout: Self.leaseWaitTimeout
+        )
+        defer { acquisition.lease?.release() }
+        try Task.checkCancellation()
+        return await lookup()
+    }
+
+    private func persistSelectedLookup(_ lookup: SelectedCompletionLookup, track: Track) async -> SelectedCompletionPartResult {
+        selectedPersistingTrackIDs.insert(track.id)
+        defer { selectedPersistingTrackIDs.remove(track.id) }
+        let reason = "selectedTrackCompletion"
+        let result: LibraryTrackPersistenceResult
+        let rollback: () -> Void
+        let part: ImportEnrichmentPart
+        switch lookup {
+        case .lyrics(let text):
+            let previous = track.ttmlLyricText
+            track.ttmlLyricText = text
+            rollback = {
+                if track.allowsAutomaticLyrics, track.ttmlLyricText == text { track.ttmlLyricText = previous }
+            }
+            part = .lyrics
+            result = await repository.persistTrackMetaAndLyrics([track], reason: reason)
+        case .artwork(let artwork):
+            let previous = track.artworkData
+            let wasSelected = track.artworkIsUserSelected
+            track.artworkData = artwork
+            track.artworkIsUserSelected = false
+            rollback = {
+                if track.artworkIsUserSelected == false, track.artworkData == artwork {
+                    track.artworkData = previous
+                    track.artworkIsUserSelected = wasSelected
+                }
+            }
+            part = .cover
+            result = await repository.persistTrackMetaAndArtwork([track], reason: reason)
+        case .metadata(var detail):
+            if track.mediaSelection?.albumTitle?.isEmpty == false { detail.album = nil }
+            detail.description = nil
+            detail.qqMusicSongMid = nil
+            let previous = SelectedCompletionMetadataValues(track)
+            guard MetadataDetailApplicator.applyMissingFields(detail, to: track) else { return .unmatched }
+            let proposed = SelectedCompletionMetadataValues(track)
+            rollback = { previous.restore(on: track, ifUnchangedFrom: proposed) }
+            part = .trackMetadata
+            result = await repository.persistTrackMetaOnly([track], reason: reason)
+        case .unresolved(let outcome):
+            return outcome
+        }
+        guard result.persistedTrackIDs.contains(track.id), !result.failedTrackIDs.contains(track.id) else {
+            rollback()
+            return .failed
+        }
+        return selectedCompletionNeeds(part, track: track) ? .unmatched : .completed
+    }
+
+    private func finishSelectedRequest(
+        _ request: ImportEnrichmentPartRequest, outcome: SelectedCompletionPartResult
+    ) {
+        activeTasks[request] = nil
+        runningRequests.remove(request)
+        selectedRunningTrackIDs.remove(request.trackID)
+        guard !isClosed else { return }
+
+        if let batch = selectedCompletionBatch, batch.id == request.selectedCompletionID {
+            var completedTrack = false
+            if var remaining = batch.remaining[request.trackID] {
+                if !batch.isCancelled || outcome != .skipped {
+                    remaining.remove(request.part)
+                    completedTrack = remaining.isEmpty
+                    batch.remaining[request.trackID] = completedTrack ? nil : remaining
+                    if completedTrack { batch.completedCount += 1 }
+                }
+                if outcome != .completed && outcome != .skipped {
+                    batch.findings[request.trackID, default: [:]][request.part] = outcome
+                }
+            }
+            let wasDraining = batch.isDraining
+            if batch.isCancelled {
+                batch.isDraining = runningRequests.contains { $0.selectedCompletionID == batch.id }
+            }
+            if completedTrack || (wasDraining && !batch.isDraining) {
+                selectedCompletion = batch.snapshot
+                if selectedCompletion?.isRunning == false { selectedCompletionBatch = nil }
+            }
+        }
+        drainQueueIfPossible()
+        releaseCompletedSessionIfIdle()
     }
 
     /// Marks a part as running only once its task reached the point of doing
@@ -2035,6 +2362,9 @@ final class ImportEnrichmentService {
     /// traps — not throws — when a dangling ModelContext is touched.
     func quiesce() async {
         captureSavedStates()
+        let pendingSelectedPreparation = selectedCompletionPreparation
+        pendingSelectedPreparation?.cancel()
+        selectedCompletionPreparation = nil
         isClosed = true
         progressRefreshTask?.cancel()
         progressRefreshTask = nil
@@ -2059,6 +2389,7 @@ final class ImportEnrichmentService {
         queue.removeAll()
         queuedRequests.removeAll()
         runningRequests.removeAll()
+        selectedRunningTrackIDs.removeAll()
         albumMotionRequests.removeAll()
         pendingFlushPatches.removeAll()
         isFlushing = false
@@ -2069,6 +2400,7 @@ final class ImportEnrichmentService {
         await pendingFlushTask?.value
         await pendingWatchdogTask?.value
         await pendingResumeTask?.value
+        await pendingSelectedPreparation?.value
         await ledgerWriteTask?.value
     }
 
@@ -2364,6 +2696,7 @@ final class ImportEnrichmentService {
                 category: .import
             )
             isFlushing = false
+            drainQueueIfPossible()
             if pendingFlushPatches.isEmpty == false {
                 Log.warning(
                     "[ImportEnrichment] flush ended with \(pendingFlushPatches.count) unresolved patch(es)",
@@ -2595,6 +2928,7 @@ final class ImportEnrichmentService {
         }
 
         isFlushing = false
+        drainQueueIfPossible()
 
         if pendingFlushPatches.isEmpty == false {
             Log.warning(

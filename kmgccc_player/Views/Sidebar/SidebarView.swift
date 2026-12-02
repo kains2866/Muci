@@ -242,7 +242,7 @@ struct SidebarView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(
-                                selectionFill(isSelected: currentSelection == .allArtists)
+                                selectionFill(isSelected: currentSelection == .allArtists, shape: .capsule)
                             )
                             .contentShape(Rectangle())
                         }
@@ -256,7 +256,8 @@ struct SidebarView: View {
                             } label: {
                                 sidebarCollectionRowLabel(
                                     title: artist.name,
-                                    isSelected: currentSelection == .artist(artist.key)
+                                    isSelected: currentSelection == .artist(artist.key),
+                                    selectionShape: .capsule
                                 ) {
                                     SidebarArtistThumbnail(
                                         entry: libraryVM.artistEntry(for: artist),
@@ -604,10 +605,10 @@ struct SidebarView: View {
         .motionAnimation(.microInteraction, value: importEnrichmentService.hasOutstandingWork)
         .motionAnimation(.microInteraction, value: uiState.sidebarNotice?.id)
         .motionAnimation(.microInteraction, value: hasSidebarTaskProgress)
-        .sheet(item: $failedEnrichmentEditRequest) { request in
+        .batchTrackEditorWindow(item: $failedEnrichmentEditRequest) { request, requestClose in
             // Reuses the exact multi-track metadata editor from the library
             // list so failed enrichment items can be fixed by hand.
-            BatchTrackEditSheet(tracks: request.tracks)
+            BatchTrackEditSheet(tracks: request.tracks, onRequestClose: requestClose)
         }
         .dismissTextEditingOnOutsideClick()
         .task(id: sidebarThumbnailPrefetchRevision) {
@@ -1549,6 +1550,7 @@ struct SidebarView: View {
     private func sidebarCollectionRowLabel<Thumbnail: View>(
         title: String,
         isSelected: Bool,
+        selectionShape: SidebarSelectionHighlightShape = .roundedRectangle,
         @ViewBuilder thumbnail: () -> Thumbnail
     ) -> some View {
         HStack(spacing: 9) {
@@ -1572,7 +1574,7 @@ struct SidebarView: View {
         .foregroundStyle(themeStore.appForegroundPalette.primaryColor)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(selectionFill(isSelected: isSelected))
+        .background(selectionFill(isSelected: isSelected, shape: selectionShape))
         .contentShape(Rectangle())
     }
 
@@ -1711,16 +1713,24 @@ private struct SidebarCollectionSearchField: View {
     @Binding var text: String
     let placeholder: String
     @EnvironmentObject private var themeStore: ThemeStore
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(themeStore.appForegroundPalette.secondaryColor)
+                .foregroundStyle(
+                    isSearchFocused
+                        ? themeStore.appForegroundPalette.primaryColor
+                        : themeStore.appForegroundPalette.secondaryColor
+                )
 
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .focused($isSearchFocused)
+                .focusEffectDisabled()
 
             if !text.isEmpty {
                 Button {
@@ -1737,10 +1747,14 @@ private struct SidebarCollectionSearchField: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
-            themeStore.appForegroundPalette.secondaryColor.opacity(0.10),
-            in: Capsule(style: .continuous)
+            isSearchFocused ? themeStore.selectionFill : Color.clear,
+            in: Capsule()
         )
-        .contentShape(Capsule(style: .continuous))
+        .liquidGlassPill(
+            colorScheme: colorScheme,
+            materialStyle: .regular
+        )
+        .contentShape(Capsule())
     }
 }
 
