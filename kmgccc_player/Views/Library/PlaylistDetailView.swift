@@ -148,13 +148,13 @@ struct PlaylistDetailView: View {
                 TrackDetailDescriptionSheet(track: track)
                     .environmentObject(themeStore)
             }
-            .sheet(
+            .batchTrackEditorWindow(
                 item: $batchEditRequest,
                 onDismiss: {
                     clearMultiselectState()
                 }
-            ) { request in
-                BatchTrackCompletionFlow(tracks: request.tracks)
+            ) { request, requestClose in
+                BatchTrackCompletionFlow(tracks: request.tracks, onRequestClose: requestClose)
             }
             .trackDeletionConfirmation(item: $trackDeletionRequest) { tracks in
                 confirmTrackDeletion(tracks)

@@ -37,6 +37,21 @@ enum AppPopupWindowChrome {
         return window
     }
 
+    static func makeBatchEditorWindow(title: String) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1120, height: 812),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = title
+        window.titleVisibility = .hidden
+        window.contentMinSize = NSSize(width: 1000, height: 640)
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        return window
+    }
+
     static func closeSettingsOnLibraryRelease(
         _ window: NSWindow, generation: Published<UInt64>.Publisher
     ) -> AnyCancellable {
@@ -47,6 +62,70 @@ enum AppPopupWindowChrome {
             }
             window.close()
         }
+    }
+}
+
+@MainActor
+final class BatchTrackEditWindowPresenter: NSObject, NSWindowDelegate {
+    static let shared = BatchTrackEditWindowPresenter()
+
+    private(set) var requestID: UUID?
+    private var window: NSWindow?
+    private var onClose: (() -> Void)?
+    private var libraryReleaseObservation: AnyCancellable?
+
+    @discardableResult
+    func present<Content: View>(
+        requestID: UUID = UUID(),
+        libraryGeneration: Published<UInt64>.Publisher? = nil,
+        onClose: @escaping () -> Void,
+        @ViewBuilder content: (_ requestClose: @escaping () -> Void) -> Content
+    ) -> NSWindow {
+        if let window {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            (window.attachedSheet ?? window).makeKeyAndOrderFront(nil)
+            return window
+        }
+
+        let window = AppPopupWindowChrome.makeBatchEditorWindow(
+            title: NSLocalizedString("批量编辑歌曲信息", comment: "Batch track editor window title")
+        )
+        let hosting = NSHostingView(rootView: content { [weak window] in window?.performClose(nil) })
+        hosting.sizingOptions = []
+        window.contentView = hosting
+        window.delegate = self
+        window.center()
+        self.requestID = requestID
+        self.window = window
+        self.onClose = onClose
+        libraryReleaseObservation = libraryGeneration?.dropFirst().first().sink { [weak self] _ in
+            self?.dismiss(requestID: requestID)
+        }
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    func dismiss(requestID: UUID) {
+        guard self.requestID == requestID, let window else { return }
+        if let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .cancel)
+        }
+        window.close()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        sender.attachedSheet == nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closedWindow = notification.object as? NSWindow, closedWindow === window else { return }
+        let completion = onClose
+        onClose = nil
+        libraryReleaseObservation = nil
+        requestID = nil
+        window = nil
+        closedWindow.contentView = nil
+        completion?()
     }
 }
 

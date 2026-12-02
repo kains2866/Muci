@@ -1,11 +1,11 @@
 import SwiftUI
 
 struct BatchTrackCompletionFlow: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(ImportEnrichmentService.self) private var enrichment
     @EnvironmentObject private var themeStore: ThemeStore
 
     let tracks: [Track]
+    let onRequestClose: () -> Void
 
     @State private var options = LibraryCompletionOptions(fillMotionArtwork: false)
     @State private var eligibleTrackCount: Int?
@@ -24,7 +24,7 @@ struct BatchTrackCompletionFlow: View {
     var body: some View {
         Group {
             if let manualTracks {
-                BatchTrackEditSheet(tracks: manualTracks)
+                BatchTrackEditSheet(tracks: manualTracks, onRequestClose: onRequestClose)
             } else {
                 completionView
             }
@@ -40,7 +40,7 @@ struct BatchTrackCompletionFlow: View {
             let remaining = tracks.compactMap { byID[$0.id] }
             self.reviewTrackIDs = nil
             if remaining.isEmpty {
-                dismiss()
+                onRequestClose()
             } else {
                 manualTracks = remaining
             }
@@ -53,7 +53,7 @@ struct BatchTrackCompletionFlow: View {
             subtitle: String(localized: "batch_completion.selection", defaultValue: "已选 \(tracks.count) 首歌曲"),
             systemImage: "wand.and.sparkles",
             iconColor: themeStore.accentColor,
-            onClose: { dismiss() }
+            onClose: onRequestClose
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if let progress {
@@ -78,7 +78,8 @@ struct BatchTrackCompletionFlow: View {
                 }
             }
         }
-        .frame(width: 560)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: options) {
             eligibleTrackCount = nil
             let eligible = await enrichment.previewSelectedCompletion(trackIDs: trackIDs, options: options)
@@ -140,7 +141,7 @@ struct BatchTrackCompletionFlow: View {
                 enrichment.cancelSelectedCompletion(id: progress.id)
             }
         } else {
-            SettingsTaskDialogButton("完成", kind: .secondary) { dismiss() }
+            SettingsTaskDialogButton("完成", kind: .secondary, action: onRequestClose)
             if !progress.unresolvedTrackIDs.isEmpty {
                 SettingsTaskDialogButton("复核剩余歌曲", kind: .primary, disabled: reviewTrackIDs != nil) {
                     reviewTrackIDs = progress.unresolvedTrackIDs

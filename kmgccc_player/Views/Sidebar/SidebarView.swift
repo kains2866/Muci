@@ -604,10 +604,10 @@ struct SidebarView: View {
         .motionAnimation(.microInteraction, value: importEnrichmentService.hasOutstandingWork)
         .motionAnimation(.microInteraction, value: uiState.sidebarNotice?.id)
         .motionAnimation(.microInteraction, value: hasSidebarTaskProgress)
-        .sheet(item: $failedEnrichmentEditRequest) { request in
+        .batchTrackEditorWindow(item: $failedEnrichmentEditRequest) { request, requestClose in
             // Reuses the exact multi-track metadata editor from the library
             // list so failed enrichment items can be fixed by hand.
-            BatchTrackEditSheet(tracks: request.tracks)
+            BatchTrackEditSheet(tracks: request.tracks, onRequestClose: requestClose)
         }
         .dismissTextEditingOnOutsideClick()
         .task(id: sidebarThumbnailPrefetchRevision) {

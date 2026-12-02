@@ -33,7 +33,6 @@ struct BatchTrackEditSheet: View {
         let persistenceMode: TrackEditPersistenceMode
     }
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppSettings.self) private var settings
     @Environment(LibraryViewModel.self) private var libraryVM
@@ -47,6 +46,7 @@ struct BatchTrackEditSheet: View {
     @EnvironmentObject private var themeStore: ThemeStore
 
     let tracks: [Track]
+    let onRequestClose: () -> Void
 
     @State private var trackSnapshots: [BatchEditTrackSnapshot] = []
 
@@ -105,8 +105,9 @@ struct BatchTrackEditSheet: View {
     private var appFgSecondary: Color { themeStore.appForegroundPalette.secondaryColor }
     private var appFgTertiary: Color { themeStore.appForegroundPalette.tertiaryColor }
 
-    init(tracks: [Track]) {
+    init(tracks: [Track], onRequestClose: @escaping () -> Void) {
         self.tracks = tracks
+        self.onRequestClose = onRequestClose
         
         var snapshots: [BatchEditTrackSnapshot] = []
         var seenIDs = Set<UUID>()
@@ -173,10 +174,11 @@ struct BatchTrackEditSheet: View {
 
             AppDialogFooter { footerView }
         }
-        .frame(width: 1120, height: 812)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .appPopupSurface()
         .tint(themeStore.accentColor)
         .accentColor(themeStore.accentColor)
+        .onExitCommand(perform: onRequestClose)
         .onAppear {
             enterBatchPreviewSession()
             // Initialize cover coordinator with injected services
@@ -297,10 +299,7 @@ struct BatchTrackEditSheet: View {
                 "当前第 \(currentIndex + 1)/\(tracks.count) 首：\($0.title)"
             }, systemImage: "music.note.list", iconColor: themeStore.accentColor
         ) {
-            HStack(spacing: AppPopupStyle().buttonSpacing) {
-                if isSavingCurrent { ProgressView().controlSize(.small) }
-                AppPopupCloseButton { dismiss() }
-            }
+            if isSavingCurrent { ProgressView().controlSize(.small) }
         }
     }
 
@@ -724,7 +723,7 @@ struct BatchTrackEditSheet: View {
             if tracks.indices.contains(index) {
                 prepareTrack(at: index, triggerAutoSearch: true)
             } else {
-                dismiss()
+                onRequestClose()
             }
         }
     }
