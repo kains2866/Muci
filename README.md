@@ -147,7 +147,7 @@ git submodule update --init --recursive
 - **[Folia](https://github.com/chthollyphile/folia-major)** — 界面设计与沉浸式动态歌词动效灵感
 
 ## 美术素材版权声明
-
+大部分美术继承自[kmgcc](https://github.com/kmgcc)。本项目修改了默认的图标。
 除代码及另有说明的第三方内容外，本项目相关的美术素材（包括界面插画、UI 装饰、贴图、角色设计、图形元素及其他视觉素材）均为作者原创作品，著作权及相关权利均由作者保留。未经作者事先书面授权，不得复制、转载、分发、修改、改编、商用、二次创作、提取，或用于机器学习与生成式 AI 相关用途。
 
 保留一切权利。Copyright © kmg. All rights reserved.
