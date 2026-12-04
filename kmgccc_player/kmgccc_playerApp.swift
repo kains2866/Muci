@@ -14,7 +14,11 @@ import PlayerAutomationProtocol
 
 @MainActor
 private struct PlaybackOrderMenuContent: View {
-    @State private var currentMode: PlaybackOrderMode = AppSettings.shared.playbackOrderMode
+    @ObservedObject var appSession: AppSessionHost
+
+    private var currentMode: PlaybackOrderMode {
+        appSession.playerVM?.currentPlaybackOrderMode ?? AppSettings.shared.playbackOrderMode
+    }
 
     var body: some View {
         Button {
@@ -56,21 +60,14 @@ private struct PlaybackOrderMenuContent: View {
                 Text(NSLocalizedString("menu.stop_after_track", comment: "Stop After Track"))
             }
         }
-        .onAppear {
-            updateCurrentMode()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .playbackModeChanged)) { _ in
-            updateCurrentMode()
-        }
-    }
-
-    private func updateCurrentMode() {
-        currentMode = AppSettings.shared.playbackOrderMode
     }
 
     private func setPlaybackMode(_ mode: PlaybackOrderMode) {
-        AppSettings.shared.setPlaybackOrderMode(mode, announceChange: true)
-        currentMode = mode
+        if let playback = appSession.playbackCoordinator {
+            playback.setPlaybackOrderMode(mode, source: .local)
+        } else {
+            AppSettings.shared.setPlaybackOrderMode(mode, announceChange: true)
+        }
     }
 }
 
@@ -326,7 +323,7 @@ struct KmgcccPlayerApp: App {
                 Divider()
 
                 // 播放顺序模式 - 使用 Button 配合 checkmark 实现单选效果
-                PlaybackOrderMenuContent()
+                PlaybackOrderMenuContent(appSession: appSession)
             }
 
             // 3.1 显示菜单追加项（窗口播放 / 窗口模拟全屏）

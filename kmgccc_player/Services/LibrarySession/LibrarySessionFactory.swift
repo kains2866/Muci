@@ -517,10 +517,9 @@ final class LibrarySessionFactory: LibrarySessionBuilding {
                 playerViewModel.stop()
                 return
             }
-            let remainingQueue = playerViewModel.currentQueueTracks.filter {
-                !deletedTrackIDs.contains($0.id)
-            }
-            guard remainingQueue.count != playerViewModel.currentQueueTracks.count else { return }
+            let sourceQueue = playerViewModel.queueSourceTracks
+            let remainingQueue = sourceQueue.filter { !deletedTrackIDs.contains($0.id) }
+            guard remainingQueue.count != sourceQueue.count else { return }
             if remainingQueue.isEmpty {
                 playerViewModel.stop()
             } else {

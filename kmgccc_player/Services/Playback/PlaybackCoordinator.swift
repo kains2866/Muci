@@ -566,8 +566,10 @@ final class PlaybackCoordinator {
         NowPlayingService.shared.updateNowPlaying(force: true)
     }
 
-    func setPlaybackOrderMode(_ mode: PlaybackOrderMode, announceChange: Bool = true) {
-        switch activeSource {
+    func setPlaybackOrderMode(
+        _ mode: PlaybackOrderMode, announceChange: Bool = true, source: PlaybackSource? = nil
+    ) {
+        switch source ?? activeSource {
         case .local:
             localPlayback?.setPlaybackOrderMode(mode, announceChange: announceChange)
         case .appleMusic:

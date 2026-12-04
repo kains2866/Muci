@@ -123,13 +123,15 @@ final class PlayerViewModel {
     func restorePausedPlayback(
         _ tracks: [Track],
         startingAt index: Int,
-        positionSeconds: Double
+        positionSeconds: Double,
+        savedMode: PlaybackOrderMode?
     ) {
         activeLibraryQueueSource = nil
         playbackService.restorePausedPlayback(
             tracks,
             startingAt: index,
-            positionSeconds: positionSeconds
+            positionSeconds: positionSeconds,
+            savedMode: savedMode
         )
         queueRevision += 1
         nowPlayingService.updateNowPlaying(force: true)
@@ -164,6 +166,8 @@ final class PlayerViewModel {
         queueRevision += 1
         if affectsCurrent { nowPlayingService.updateNowPlaying(force: true) }
     }
+
+    var queueSourceTracks: [Track] { playbackService.queueSourceTracks }
 
     var currentQueueTracks: [Track] {
         _ = queueRevision

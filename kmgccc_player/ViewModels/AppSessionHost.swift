@@ -2865,18 +2865,13 @@ final class AppSessionHost: ObservableObject {
 
         let currentTime = playerVM.currentTime.isFinite ? max(0, playerVM.currentTime) : 0
         let duration = playerVM.duration.isFinite ? max(0, playerVM.duration) : 0
-        let playbackOrderMode = AppSettings.shared.playbackOrderMode
-        let queueTrackIDs = playbackOrderMode == .shuffle
-            ? []
-            : playerVM.currentQueueTracks.map { $0.id }
-
         let memory = PlaybackMemory(
             savedAt: Date(),
             trackID: currentTrack.id,
             currentTime: currentTime,
             duration: duration,
-            queueTrackIDs: queueTrackIDs.isEmpty ? nil : queueTrackIDs,
-            playbackOrderMode: playbackOrderMode.rawValue
+            queueTrackIDs: playerVM.queueSourceTracks.map(\.id),
+            playbackOrderMode: playerVM.currentPlaybackOrderMode.rawValue
         )
         // Keep long-paused sessions recoverable after an unexpected exit.
         // Explicit saves always renew the timestamp.
@@ -2924,20 +2919,13 @@ final class AppSessionHost: ObservableObject {
             .filter { $0.availability != .missing }
         guard !availableTracks.isEmpty else { return }
 
-        // Rebuild the exact saved queue when present; fall back to the full
-        // library (matching legacy behavior) for v1 payloads without a queue.
-        let tracksByID = Dictionary(availableTracks.map { ($0.id, $0) }) { first, _ in first }
-        let savedPlaybackOrderMode = memory.playbackOrderMode.flatMap(PlaybackOrderMode.init(rawValue:))
-        let shouldUseFullLibraryQueue = savedPlaybackOrderMode == .shuffle
-            || AppSettings.shared.playbackOrderMode == .shuffle
-
+        let savedMode = memory.playbackOrderMode.flatMap(PlaybackOrderMode.init(rawValue:))
         let restoredQueue: [Track]
-        if shouldUseFullLibraryQueue {
-            restoredQueue = availableTracks
-        } else if let savedQueueIDs = memory.queueTrackIDs, !savedQueueIDs.isEmpty {
-            let rebuilt = savedQueueIDs.compactMap { tracksByID[$0] }
-            restoredQueue = rebuilt.isEmpty ? availableTracks : rebuilt
+        if let savedQueueIDs = memory.queueTrackIDs {
+            let tracksByID = Dictionary(availableTracks.map { ($0.id, $0) }) { first, _ in first }
+            restoredQueue = savedQueueIDs.compactMap { tracksByID[$0] }
         } else {
+            // Older playback memory can omit the source queue.
             restoredQueue = availableTracks
         }
 
@@ -2950,7 +2938,7 @@ final class AppSessionHost: ObservableObject {
         let restorableTime = PlaybackMemoryStore.restorableTime(from: memory)
         let restoredTrack = restoredQueue[startIndex]
         Log.info(
-            "[PlaybackMemory] restoring paused session track=\(restoredTrack.id.uuidString) title=\(restoredTrack.title) index=\(startIndex)/\(restoredQueue.count) savedTime=\(String(format: "%.1f", restorableTime)) mode=\(AppSettings.shared.playbackOrderMode.rawValue)",
+            "[PlaybackMemory] restoring paused session track=\(restoredTrack.id.uuidString) title=\(restoredTrack.title) index=\(startIndex)/\(restoredQueue.count) savedTime=\(String(format: "%.1f", restorableTime)) mode=\((savedMode ?? AppSettings.shared.playbackOrderMode).rawValue)",
             category: .playback
         )
 
@@ -2959,7 +2947,8 @@ final class AppSessionHost: ObservableObject {
         playerVM.restorePausedPlayback(
             restoredQueue,
             startingAt: startIndex,
-            positionSeconds: restorableTime
+            positionSeconds: restorableTime,
+            savedMode: savedMode
         )
         playbackCoordinator?.refreshPresentation()
         lyricsPlaybackPipeline?.refreshCurrent(

@@ -66,7 +66,9 @@ protocol AudioPlaybackServiceProtocol: AnyObject {
     /// Restore a saved session into a paused state: rebuilds the queue and loads
     /// the current track at `positionSeconds` without auto-playing. Used to
     /// restore playback memory at launch. Ends paused; never starts audio.
-    func restorePausedPlayback(_ tracks: [Track], startingAt index: Int, positionSeconds: Double)
+    func restorePausedPlayback(
+        _ tracks: [Track], startingAt index: Int, positionSeconds: Double, savedMode: PlaybackOrderMode?
+    )
 
     /// Update current playable track set (playlist/filter/import/delete changes).
     func updateQueueTracks(_ tracks: [Track])
@@ -81,6 +83,9 @@ protocol AudioPlaybackServiceProtocol: AnyObject {
 
     /// Return the current queue in the active playback order.
     func currentQueueTracks() -> [Track]
+
+    /// The complete source queue used to build playback order.
+    var queueSourceTracks: [Track] { get }
 
     /// Return the current track index in the displayed queue order.
     func currentQueueDisplayIndex() -> Int?

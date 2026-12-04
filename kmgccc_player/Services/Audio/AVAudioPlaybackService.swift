@@ -784,23 +784,22 @@ final class AVAudioPlaybackService: AudioPlaybackServiceProtocol {
     /// the current track at `positionSeconds`. The user must press play to begin from the
     /// restored position. This is the playback-memory restore path; it deliberately
     /// does not auto-play (the launch auto-play chain stays disabled).
-    func restorePausedPlayback(_ tracks: [Track], startingAt index: Int, positionSeconds: Double) {
-        guard index >= 0, index < tracks.count else { return }
-        let mode = applyPlaybackStartPolicy(.useSavedMode)
+    func restorePausedPlayback(
+        _ tracks: [Track], startingAt index: Int, positionSeconds: Double, savedMode: PlaybackOrderMode?
+    ) {
+        guard tracks.indices.contains(index) else { return }
+        activePlaybackOrderModeOverride = savedMode
+        lastKnownShuffleEnabled = AppSettings.shared.shuffleEnabled
+        let mode = effectivePlaybackOrderMode
 
         Log.info(
             "[PlaybackPipeline] restorePausedPlayback queueCount=\(tracks.count) startIndex=\(index) position=\(String(format: "%.1f", positionSeconds)) mode=\(mode.rawValue)",
             category: .audio
         )
 
-        // startPlayback runs synchronously through playInternal (which calls
-        // stopPlayback → clears the restore arm, bumps playGeneration, creates
-        // the prep task), so once it returns, playGeneration identifies exactly
-        // this load. Arm the restore intent AFTER it returns — arming before
-        // would be wiped by stopPlayback. finishStart consumes these.
-        smartController.startPlayback(tracks: tracks, startingAt: index, shuffle: mode == .shuffle)
-        restorePausedGeneration = playGeneration
-        pendingRestorePositionSeconds = max(0, positionSeconds)
+        smartController.startPlayback(tracks: tracks, startingAt: index, shuffle: mode == .shuffle) { track in
+            self.playInternal(track: track, restoringPausedAt: positionSeconds)
+        }
     }
 
     private func applyPlaybackStartPolicy(_ policy: PlaybackStartPolicy) -> PlaybackOrderMode {
@@ -828,14 +827,13 @@ final class AVAudioPlaybackService: AudioPlaybackServiceProtocol {
         )
     }
 
-    private func playInternal(track: Track) {
+    private func playInternal(track: Track, restoringPausedAt positionSeconds: Double? = nil) {
         Log.info(
             "[PlaybackPipeline] load item requested track=\(track.id.uuidString) title=\(track.title)",
             category: .audio
         )
 
-        let isRestoringPaused = (restorePausedGeneration != nil)
-        let shouldKeepPlaying = isPlaying || !isRestoringPaused
+        let shouldKeepPlaying = positionSeconds == nil
 
         // Stop current audio immediately (matches "switch track = stop now").
         // stopPlayback runs invalidatePreparation() — bumping playGeneration and
@@ -859,12 +857,17 @@ final class AVAudioPlaybackService: AudioPlaybackServiceProtocol {
         // current generation, so its own prepared resource passes the guard,
         // while any earlier in-flight prepare holds an older (cancelled) one.
         let generation = playGeneration
+        let startPosition = max(0, positionSeconds ?? 0)
+        if positionSeconds != nil {
+            restorePausedGeneration = generation
+            pendingRestorePositionSeconds = startPosition
+        }
 
-        // Presentation updates immediately; audio follows after the off-main
-        // prepare. duration is a placeholder reconciled in finishStart.
-        currentTrack = track
+        // Publish the requested position while the audio is being prepared.
+        // The decoded duration and the final position are applied in finishStart.
         duration = track.duration
-        currentTime = 0
+        currentTime = startPosition
+        currentTrack = track
         pendingRetryPositionSeconds = nil
 
         // Cheap MainActor snapshot of the @Model fields the actor needs. Only
@@ -1093,7 +1096,6 @@ final class AVAudioPlaybackService: AudioPlaybackServiceProtocol {
         )
         rendererPipeline.stop {}
         let request = makePrepRequest(for: track)
-        isPlaying = true
         prepTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -1256,9 +1258,7 @@ final class AVAudioPlaybackService: AudioPlaybackServiceProtocol {
             "[PlaybackPipeline] stopPlayback clearQueue=\(clearQueue) keepPlaying=\(keepPlayingState) currentTrack=\(currentTrack?.id.uuidString ?? "nil") operation=\(FirstUseHitchDiagnostics.currentOperationStack())",
             category: .audio
         )
-        // Drop any armed paused-restore intent: a new load is taking over.
-        // restorePausedPlayback re-arms this *after* startPlayback returns, so
-        // clearing here only discards stale intent from a superseded load.
+        // Discard paused-restore intent from any superseded load.
         restorePausedGeneration = nil
         pendingRestorePositionSeconds = nil
         pendingRetryPositionSeconds = nil
@@ -1857,6 +1857,8 @@ final class AVAudioPlaybackService: AudioPlaybackServiceProtocol {
     }
 
     // MARK: - Queue Access for Fullscreen Queue View
+
+    var queueSourceTracks: [Track] { smartController.sourceTracks }
 
     func currentQueueTracks() -> [Track] {
         return smartController.getCurrentQueue()

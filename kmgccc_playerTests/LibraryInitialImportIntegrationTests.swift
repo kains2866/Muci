@@ -33,6 +33,65 @@ nonisolated private final class TrackingRootBookmarkResolver: kmgccc_player.Book
 
 @MainActor
 final class LibraryInitialImportIntegrationTests: XCTestCase {
+    func testToolbarPlaybackExcludesThePreviousPlaylistBeforeTheNewPageLoads() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let secondURL = fixture.root.appendingPathComponent("Second.wav")
+        try writeWAV(to: secondURL)
+        let urls = [fixture.sourceRoot, secondURL]
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .referenced,
+            parentURL: fixture.libraryParent,
+            displayName: "Toolbar playback",
+            initialImportSelection: LibraryInitialImportSelection(
+                urls: urls, playlistSourceEntries: LibraryImportSourceEntry.makeEntries(from: urls)
+            )
+        )
+        let session = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let library = session.libraryViewModel
+        let first = try XCTUnwrap(library.playlists.first { $0.name == fixture.sourceRoot.lastPathComponent })
+        let second = try XCTUnwrap(library.playlists.first { $0.id != first.id })
+        XCTAssertEqual(first.tracks.count, 1)
+        XCTAssertEqual(second.tracks.count, 1)
+        XCTAssertNotEqual(first.tracks.map(\.id), second.tracks.map(\.id))
+
+        let controller = PlaylistPageController()
+        controller.bindCollectionList(libraryVM: library, uiState: host.uiState)
+        let firstSelection = LibrarySelection.playlist(first.id)
+        library.currentSelection = firstSelection
+        controller.appear(token: UUID())
+        try await waitForPage(firstSelection, controller: controller)
+        XCTAssertEqual(controller.toolbarQueueTracks.map(\.id), first.tracks.map(\.id))
+
+        let secondSelection = LibrarySelection.playlist(second.id)
+        library.currentSelection = secondSelection
+        XCTAssertEqual(controller.page?.selection, firstSelection)
+        XCTAssertTrue(controller.toolbarQueueTracks.isEmpty)
+        XCTAssertNil(controller.toolbarSelectionIdentity)
+
+        controller.handleSelectionChange(secondSelection)
+        try await waitForPage(secondSelection, controller: controller)
+        XCTAssertEqual(controller.toolbarQueueTracks.map(\.id), second.tracks.map(\.id))
+        XCTAssertEqual(controller.toolbarSelectionIdentity, controller.page?.selectionIdentity)
+
+        library.currentSelection = .folders
+        controller.registerTrackList(selection: .folders, identity: "folder", tracks: first.tracks, isFiltering: false)
+        XCTAssertEqual(controller.toolbarQueueTracks.map(\.id), first.tracks.map(\.id))
+        XCTAssertEqual(controller.toolbarSelectionIdentity, "folder")
+        controller.releaseForSessionTeardown()
+        await session.quiesce()
+        await session.close()
+    }
+
+    private func waitForPage(_ selection: LibrarySelection, controller: PlaylistPageController) async throws {
+        for _ in 0..<200 {
+            if controller.page?.selection == selection { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(controller.page?.selection, selection)
+    }
+
     func testReferencedCreationInitialFolderImportPersistsSourceAndRestarts() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -392,6 +451,35 @@ final class LibraryInitialImportIntegrationTests: XCTestCase {
         await session.close()
     }
 
+    func testShuffleLibraryDeletionPreservesTheRestOfTheSourceQueue() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .managed,
+            parentURL: fixture.libraryParent,
+            displayName: "Shuffle deletion",
+            initialImportSelection: nil
+        )
+        let session = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let player = session.playerViewModel
+        let tracks = (1...13).map { Track(title: "Track \($0)") }
+        player.playTracks(tracks, startPolicy: .forceShuffleTemporary)
+        let generatedIDs = player.currentQueueTracks.map(\.id)
+        XCTAssertEqual(generatedIDs.count, 11)
+        let scheduledID = try XCTUnwrap(generatedIDs.dropFirst().first)
+        let unscheduledID = try XCTUnwrap(tracks.first { !generatedIDs.contains($0.id) }?.id)
+        let deletedIDs = Set([scheduledID, unscheduledID])
+
+        session.libraryViewModel.onTracksDeleted?(deletedIDs)
+
+        XCTAssertEqual(player.currentTrack?.id, tracks.first?.id)
+        XCTAssertEqual(player.queueSourceTracks.map(\.id), tracks.map(\.id).filter { !deletedIDs.contains($0) })
+        XCTAssertTrue(deletedIDs.isDisjoint(with: player.currentQueueTracks.map(\.id)))
+        await session.quiesce()
+        await session.close()
+    }
+
     func testOnlyLibraryDeletionKeepsReferencedAudio() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -591,6 +679,107 @@ final class LibraryInitialImportIntegrationTests: XCTestCase {
         XCTAssertEqual(loaded, LibraryScopedSettings())
     }
 
+    func testPlaybackMemoryRestoresTemporaryShuffleWithinItsPlaylist() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        try writeWAV(to: fixture.wavURL, frameCount: 88_200)
+        for index in 1...12 {
+            try writeWAV(
+                to: fixture.sourceRoot.appendingPathComponent("Playlist track \(index).wav"),
+                frameCount: AVAudioFrameCount(88_200 + index * 100)
+            )
+        }
+        let otherURL = fixture.root.appendingPathComponent("Outside playlist.wav")
+        try writeWAV(to: otherURL)
+        let urls = [fixture.sourceRoot, otherURL]
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .referenced,
+            parentURL: fixture.libraryParent,
+            displayName: "Shuffle memory",
+            initialImportSelection: LibraryInitialImportSelection(
+                urls: urls, playlistSourceEntries: LibraryImportSourceEntry.makeEntries(from: urls)
+            )
+        )
+        let originalSession = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let originalContext = originalSession.context
+        defer { PlaybackMemoryStore.clear(libraryID: originalContext.id) }
+        let playlist = try XCTUnwrap(originalSession.libraryViewModel.playlists.first {
+            $0.name == fixture.sourceRoot.lastPathComponent
+        })
+        let playlistIDs = playlist.tracks.map(\.id)
+        XCTAssertEqual(playlistIDs.count, 13)
+        XCTAssertEqual(originalSession.libraryViewModel.allTracks.count, 14)
+
+        let secondParent = fixture.root.appendingPathComponent("Other Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: secondParent, withIntermediateDirectories: true)
+        _ = try await host.createMusicLibrary(
+            mode: .managed, parentURL: secondParent, displayName: "Other", initialImportSelection: nil
+        )
+        let otherContext = try XCTUnwrap(host.activeLibraryBinding.context)
+        try await host.switchLibrary(to: originalContext)
+        let player = try XCTUnwrap(host.playerVM)
+        let coordinator = try XCTUnwrap(host.playbackCoordinator)
+        let tracks = try XCTUnwrap(host.libraryVM).allTracks.filter { playlistIDs.contains($0.id) }
+        let orderedSourceIDs = tracks.map(\.id)
+        let previousMode = AppSettings.shared.playbackOrderMode
+        let previousSource = coordinator.activeSource
+        defer { AppSettings.shared.setPlaybackOrderMode(previousMode, announceChange: false) }
+        coordinator.setActiveSource(.local)
+        coordinator.setPlaybackOrderMode(.sequence, announceChange: false)
+        coordinator.playRandomTracks(tracks, libraryQueueSource: .librarySelection("playlist-\(playlist.id)"))
+        let startingTrackID = try XCTUnwrap(player.currentTrack?.id)
+        XCTAssertEqual(player.currentPlaybackOrderMode, .shuffle)
+        XCTAssertEqual(player.currentQueueTracks.count, 11)
+        let savedTime = 0.5
+        player.seek(to: savedTime)
+
+        try await host.switchLibrary(to: otherContext)
+        let memory = try XCTUnwrap(PlaybackMemoryStore.loadValid(libraryID: originalContext.id))
+        XCTAssertEqual(memory.currentTime, savedTime, accuracy: 0.001)
+        XCTAssertEqual(memory.queueTrackIDs, orderedSourceIDs)
+        XCTAssertEqual(memory.playbackOrderMode, PlaybackOrderMode.shuffle.rawValue)
+        try await host.switchLibrary(to: originalContext)
+
+        let restored = try XCTUnwrap(host.playerVM)
+        let restoredCoordinator = try XCTUnwrap(host.playbackCoordinator)
+        XCTAssertFalse(restored.isPlaying)
+        XCTAssertEqual(restored.currentTrack?.id, startingTrackID)
+        XCTAssertEqual(restored.currentPlaybackOrderMode, .shuffle)
+        XCTAssertEqual(AppSettings.shared.playbackOrderMode, .sequence)
+        XCTAssertEqual(restored.currentTime, savedTime, accuracy: 0.001)
+        for _ in 0..<200 {
+            if restored.isReadyForSeek { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(restored.isReadyForSeek)
+        XCTAssertFalse(restored.isPlaying)
+        XCTAssertEqual(restored.currentTime, savedTime, accuracy: 0.001)
+
+        let sourceIDs = Set(orderedSourceIDs)
+        var playedIDs: [UUID] = []
+        for _ in 0..<12 {
+            restoredCoordinator.next()
+            let currentID = try XCTUnwrap(restored.currentTrack?.id)
+            XCTAssertTrue(sourceIDs.contains(currentID))
+            playedIDs.append(currentID)
+        }
+        restoredCoordinator.previous()
+        XCTAssertEqual(restored.currentTrack?.id, playedIDs.dropLast().last)
+        restoredCoordinator.next()
+        XCTAssertEqual(restored.currentTrack?.id, playedIDs.last)
+        XCTAssertGreaterThan(restored.currentQueueTracks.count, 11)
+        XCTAssertTrue(Set(restored.currentQueueTracks.map(\.id)).isSubset(of: sourceIDs))
+        restoredCoordinator.setPlaybackOrderMode(.sequence, source: .local)
+        XCTAssertEqual(restored.currentPlaybackOrderMode, .sequence)
+        XCTAssertEqual(restored.currentQueueTracks.map(\.id), orderedSourceIDs)
+        XCTAssertEqual(restored.currentTrack?.id, playedIDs.last)
+        restoredCoordinator.setActiveSource(previousSource)
+        let restoredSession = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        await restoredSession.quiesce()
+        await restoredSession.close()
+    }
+
     private struct Fixture {
         let root: URL
         let sourceRoot: URL
@@ -638,7 +827,7 @@ final class LibraryInitialImportIntegrationTests: XCTestCase {
             .contains { $0.lastPathComponent.hasPrefix("audio.") }
     }
 
-    private func writeWAV(to url: URL) throws {
+    private func writeWAV(to url: URL, frameCount: AVAudioFrameCount = 4_410) throws {
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
@@ -647,9 +836,9 @@ final class LibraryInitialImportIntegrationTests: XCTestCase {
         )
         let audioFile = try AVAudioFile(forWriting: url, settings: format.settings)
         let buffer = try XCTUnwrap(
-            AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_410)
+            AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)
         )
-        buffer.frameLength = 4_410
+        buffer.frameLength = frameCount
         try audioFile.write(from: buffer)
     }
 
