@@ -33,6 +33,65 @@ nonisolated private final class TrackingRootBookmarkResolver: kmgccc_player.Book
 
 @MainActor
 final class LibraryInitialImportIntegrationTests: XCTestCase {
+    func testToolbarPlaybackExcludesThePreviousPlaylistBeforeTheNewPageLoads() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let secondURL = fixture.root.appendingPathComponent("Second.wav")
+        try writeWAV(to: secondURL)
+        let urls = [fixture.sourceRoot, secondURL]
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .referenced,
+            parentURL: fixture.libraryParent,
+            displayName: "Toolbar playback",
+            initialImportSelection: LibraryInitialImportSelection(
+                urls: urls, playlistSourceEntries: LibraryImportSourceEntry.makeEntries(from: urls)
+            )
+        )
+        let session = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let library = session.libraryViewModel
+        let first = try XCTUnwrap(library.playlists.first { $0.name == fixture.sourceRoot.lastPathComponent })
+        let second = try XCTUnwrap(library.playlists.first { $0.id != first.id })
+        XCTAssertEqual(first.tracks.count, 1)
+        XCTAssertEqual(second.tracks.count, 1)
+        XCTAssertNotEqual(first.tracks.map(\.id), second.tracks.map(\.id))
+
+        let controller = PlaylistPageController()
+        controller.bindCollectionList(libraryVM: library, uiState: host.uiState)
+        let firstSelection = LibrarySelection.playlist(first.id)
+        library.currentSelection = firstSelection
+        controller.appear(token: UUID())
+        try await waitForPage(firstSelection, controller: controller)
+        XCTAssertEqual(controller.toolbarQueueTracks.map(\.id), first.tracks.map(\.id))
+
+        let secondSelection = LibrarySelection.playlist(second.id)
+        library.currentSelection = secondSelection
+        XCTAssertEqual(controller.page?.selection, firstSelection)
+        XCTAssertTrue(controller.toolbarQueueTracks.isEmpty)
+        XCTAssertNil(controller.toolbarSelectionIdentity)
+
+        controller.handleSelectionChange(secondSelection)
+        try await waitForPage(secondSelection, controller: controller)
+        XCTAssertEqual(controller.toolbarQueueTracks.map(\.id), second.tracks.map(\.id))
+        XCTAssertEqual(controller.toolbarSelectionIdentity, controller.page?.selectionIdentity)
+
+        library.currentSelection = .folders
+        controller.registerTrackList(selection: .folders, identity: "folder", tracks: first.tracks, isFiltering: false)
+        XCTAssertEqual(controller.toolbarQueueTracks.map(\.id), first.tracks.map(\.id))
+        XCTAssertEqual(controller.toolbarSelectionIdentity, "folder")
+        controller.releaseForSessionTeardown()
+        await session.quiesce()
+        await session.close()
+    }
+
+    private func waitForPage(_ selection: LibrarySelection, controller: PlaylistPageController) async throws {
+        for _ in 0..<200 {
+            if controller.page?.selection == selection { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(controller.page?.selection, selection)
+    }
+
     func testReferencedCreationInitialFolderImportPersistsSourceAndRestarts() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

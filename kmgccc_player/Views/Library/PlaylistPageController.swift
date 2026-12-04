@@ -407,8 +407,13 @@ final class PlaylistPageController {
         registeredTrackList = nil
     }
 
-    var toolbarQueueTracks: [Track] { activeRegisteredTrackList?.tracks ?? page?.queueTracks ?? [] }
-    var toolbarSelectionIdentity: String? { activeRegisteredTrackList?.identity ?? page?.selectionIdentity }
+    var toolbarQueueTracks: [Track] { activeRegisteredTrackList?.tracks ?? activePage?.queueTracks ?? [] }
+    var toolbarSelectionIdentity: String? { activeRegisteredTrackList?.identity ?? activePage?.selectionIdentity }
+
+    private var activePage: PlaylistPageModel? {
+        guard let page, page.selection == libraryVM?.currentSelection else { return nil }
+        return page
+    }
 
     private var activeRegisteredTrackList: RegisteredTrackList? {
         guard registeredTrackList?.selection == libraryVM?.currentSelection else { return nil }
