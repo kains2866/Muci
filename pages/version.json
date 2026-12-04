@@ -1,12 +1,12 @@
 {
-  "latestVersion": "2.5.0",
-  "build_number": 27,
-  "releaseURL": "https://github.com/kmgcc/Muci/releases/tag/v2.5.0",
-  "notes": "## [v2.5.0] nymphaea\n\n🎉 播放器更名为 **Muci**，启用全新的 App 图标。\n\n\"It took me time to understand my water lilies. I had planted them for the pleasure of it; I grew them without ever thinking of painting them.\" —— Claude Monet\n译：我花了很多时间才读懂我的睡莲。起初种下只为欢愉，从未想过要将它们入画。—— 克劳德·莫奈\n\n### Added\n\n- **✨🌸全新「字潮」全屏皮肤**。让字如潮水涌来，让光影呼吸，让心怡的音乐铺满每一片夜空。\n- **全新「AM」全屏皮肤**。像素级复刻 apple music 体验。\n- 自定义皮肤系统（beta），开发文档可在`docs`查看，支持高自由度定制皮肤。处在 beta 阶段，行为可能变化。\n- **设置搜索**。输入关键词或拼音首字母，可直接跳到对应设置项。主页座右铭也可在外观设置中自定义。\n- **更多音乐格式**。新增 APE、WavPack、TTA、Opus 和 DSD 等格式，支持将 CUE 整轨和 SACD ISO 按曲目入库。\n- **视频导入**。可将 MP4、M4V 或 MOV 导入为歌曲，并用原视频作为动态封面。\n- **专辑曲序**。导入时可通过联网比对，按音乐目录中的发行曲序整理专辑。\n\n### Improved\n\n- **光碟皮肤**。重新打磨盘面比例、透明盘心与镜面环带细节，外观更真实精致。\n- **频谱**。重新调校分析算法，频段响应和起伏更接近 Apple 的频谱效果。部分皮肤可调整频段数量。\n- 改善窗口全屏进出动画。\n- 侧边栏的艺人与专辑列表新增缩略图和搜索。\n- 优化手动搜索歌词、封面与歌曲资料的匹配结果，以及动态封面与音乐的同步。\n\n### Fixed\n\n- 修复重新扫描来源或重开资料库后，部分导入结果丢失的问题。\n- 修复移除资料库根目录时的异常，并改善外置资料库暂时离线时的恢复。\n\n### Files\n\nDMG 为安装包；`.symbols.zip` 用于崩溃报告符号化，日常使用无需下载；`.sha256` 为安装包和符号包的校验文件。",
-  "version": "2.5.0",
-  "build": "27",
+  "latestVersion": "2.5.1",
+  "build_number": 28,
+  "releaseURL": "https://github.com/kains2866/Muci/releases/tag/v2.5.1-kains.1",
+  "notes": "适用于 Apple Silicon（arm64），macOS 26 或更高版本。应用内版本为 **2.5.1（构建 28）**。[对应源码](https://github.com/kains2866/Muci/tree/efd00b3d4bdee465b359e7a9db132051755848f4)\n\n### 播放修复\n\n- 切换歌单后，顶部播放键只会启动当前歌单。[#46](https://github.com/kains2866/Muci/issues/46)\n- 恢复随机播放时保留原队列的曲目范围和播放模式，并在原进度处暂停。[#47](https://github.com/kains2866/Muci/issues/47)\n- 从资料库删除歌曲时，保留随机队列的其余候选曲目和当前播放位置。[#48](https://github.com/kains2866/Muci/issues/48)\n\n### 安装与更新\n\n1. 用 ⌘Q 退出正在运行的 Muci。\n2. 打开 DMG，将 `Muci.app` 拖入「应用程序」。已装旧版时选择「替换」。\n3. 从「应用程序」打开 Muci。应用沿用 `kmgccc.player` 标识，继续使用已保存的资料库和偏好设置。\n\n安装包使用 ad-hoc 签名，未经 Apple Developer ID 签名或公证。若 macOS 拦截首次启动，可在「系统设置 → 隐私与安全性」中确认打开。[Apple 官方说明](https://support.apple.com/zh-cn/102445)\n\n公开安装包随附两款内置皮肤，省略上游皮肤预览素材和两段彩蛋音效。\n\n日常安装只需下载 DMG。`.symbols.zip` 用于崩溃符号化，`.sha256` 提供安装包和符号包的 SHA-256 校验值。",
+  "version": "2.5.1",
+  "build": "28",
   "channel": "production",
-  "release_notes_url": "https://kmgcc.github.io/Muci/release-notes/v2.5.0.md",
-  "dmg_url": "https://github.com/kmgcc/Muci/releases/download/v2.5.0/Muci_2.5.0_27.dmg",
-  "generated_at": "2026-11-26T00:00:00Z"
+  "release_notes_url": "https://github.com/kains2866/Muci/releases/tag/v2.5.1-kains.1",
+  "dmg_url": "https://github.com/kains2866/Muci/releases/download/v2.5.1-kains.1/Muci-2.5.1-kains.1-macOS-arm64.dmg",
+  "generated_at": "2026-12-04T17:19:12Z"
 }
