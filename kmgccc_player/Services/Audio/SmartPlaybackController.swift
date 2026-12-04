@@ -46,7 +46,7 @@ final class SmartPlaybackController {
     private(set) var isShuffleEnabled: Bool = false
 
     /// The current source pool of tracks.
-    private var sourceTracks: [Track] = [] {
+    private(set) var sourceTracks: [Track] = [] {
         didSet {
             sourceTracksByID.removeAll(keepingCapacity: true)
             sourceTracksByID.reserveCapacity(sourceTracks.count)
@@ -106,7 +106,9 @@ final class SmartPlaybackController {
     // MARK: - Session Management
 
     /// Start playback with a set of tracks.
-    func startPlayback(tracks: [Track], startingAt index: Int, shuffle: Bool) {
+    func startPlayback(
+        tracks: [Track], startingAt index: Int, shuffle: Bool, onStart: ((Track) -> Void)? = nil
+    ) {
         guard !tracks.isEmpty, index >= 0, index < tracks.count else { return }
 
         finalizeCurrentPlaybackSession(reason: .userJumpToTrack)
@@ -133,7 +135,7 @@ final class SmartPlaybackController {
 
         // Start playback session for the first track.
         startTrackSession(track: tracks[index])
-        onPlayTrack?(tracks[index])
+        (onStart ?? onPlayTrack)?(tracks[index])
     }
 
     /// Update the queue tracks (e.g., when playlist changes).

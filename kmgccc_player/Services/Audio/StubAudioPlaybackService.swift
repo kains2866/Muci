@@ -22,14 +22,16 @@ final class StubAudioPlaybackService: AudioPlaybackServiceProtocol {
     private(set) var duration: Double = 0
     private(set) var currentTrack: Track?
     var currentPlaybackOrderMode: PlaybackOrderMode {
-        AppSettings.shared.playbackOrderMode
+        activePlaybackOrderModeOverride ?? AppSettings.shared.playbackOrderMode
     }
+    var queueSourceTracks: [Track] { queue }
 
     // MARK: - Private
 
     private var queue: [Track] = []
     private var currentIndex: Int = 0
     private var playNextInsertionAnchorID: UUID?
+    private var activePlaybackOrderModeOverride: PlaybackOrderMode?
 
     // MARK: - Playback Control
 
@@ -43,6 +45,7 @@ final class StubAudioPlaybackService: AudioPlaybackServiceProtocol {
     }
 
     func playTracks(_ tracks: [Track], startingAt index: Int, startPolicy: PlaybackStartPolicy) {
+        activePlaybackOrderModeOverride = nil
         queue = tracks
         currentIndex = index
         playNextInsertionAnchorID = nil
@@ -51,9 +54,12 @@ final class StubAudioPlaybackService: AudioPlaybackServiceProtocol {
         }
     }
 
-    func restorePausedPlayback(_ tracks: [Track], startingAt index: Int, positionSeconds: Double) {
+    func restorePausedPlayback(
+        _ tracks: [Track], startingAt index: Int, positionSeconds: Double, savedMode: PlaybackOrderMode?
+    ) {
+        guard tracks.indices.contains(index) else { return }
         queue = tracks
-        guard index >= 0, index < tracks.count else { return }
+        activePlaybackOrderModeOverride = savedMode
         currentIndex = index
         playNextInsertionAnchorID = nil
         let track = tracks[index]
@@ -136,6 +142,7 @@ final class StubAudioPlaybackService: AudioPlaybackServiceProtocol {
     }
 
     func setShuffleEnabled(_ enabled: Bool) {
+        activePlaybackOrderModeOverride = nil
         AppSettings.shared.shuffleEnabled = enabled
     }
 
