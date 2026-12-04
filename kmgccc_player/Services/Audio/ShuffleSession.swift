@@ -145,10 +145,9 @@ final class ShuffleSession {
         let newSourceSet = Set(newTrackIDs)
         let filteredSequence = generatedTrackIDs.filter { newSourceSet.contains($0) }
 
-        // Update current index to maintain position if possible.
-        if let currentTrackID = currentTrackID,
-           let newIndex = filteredSequence.firstIndex(of: currentTrackID) {
-            currentIndex = newIndex
+        // Keep this occurrence even when the current track appears earlier in the sequence.
+        if let currentTrackID, newSourceSet.contains(currentTrackID) {
+            currentIndex = generatedTrackIDs.prefix(currentIndex).count(where: newSourceSet.contains)
         } else if currentIndex >= filteredSequence.count {
             currentIndex = max(0, filteredSequence.count - 1)
         }

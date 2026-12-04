@@ -451,6 +451,35 @@ final class LibraryInitialImportIntegrationTests: XCTestCase {
         await session.close()
     }
 
+    func testShuffleLibraryDeletionPreservesTheRestOfTheSourceQueue() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let host = try makeHost(registryURL: fixture.registryURL)
+        _ = try await host.createMusicLibrary(
+            mode: .managed,
+            parentURL: fixture.libraryParent,
+            displayName: "Shuffle deletion",
+            initialImportSelection: nil
+        )
+        let session = try XCTUnwrap(host.activeLibraryBinding.activeSession)
+        let player = session.playerViewModel
+        let tracks = (1...13).map { Track(title: "Track \($0)") }
+        player.playTracks(tracks, startPolicy: .forceShuffleTemporary)
+        let generatedIDs = player.currentQueueTracks.map(\.id)
+        XCTAssertEqual(generatedIDs.count, 11)
+        let scheduledID = try XCTUnwrap(generatedIDs.dropFirst().first)
+        let unscheduledID = try XCTUnwrap(tracks.first { !generatedIDs.contains($0.id) }?.id)
+        let deletedIDs = Set([scheduledID, unscheduledID])
+
+        session.libraryViewModel.onTracksDeleted?(deletedIDs)
+
+        XCTAssertEqual(player.currentTrack?.id, tracks.first?.id)
+        XCTAssertEqual(player.queueSourceTracks.map(\.id), tracks.map(\.id).filter { !deletedIDs.contains($0) })
+        XCTAssertTrue(deletedIDs.isDisjoint(with: player.currentQueueTracks.map(\.id)))
+        await session.quiesce()
+        await session.close()
+    }
+
     func testOnlyLibraryDeletionKeepsReferencedAudio() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

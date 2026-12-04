@@ -222,6 +222,29 @@ final class SmartPlaybackQueueLookupTests: XCTestCase {
         controller.stop()
     }
 
+    func testShuffleRebuildRetainsTheCurrentOccurrenceOfARepeatedTrack() throws {
+        let controller = makeController()
+        defer { controller.stop() }
+        let tracks = (1...20).map { Track(title: "Track \($0)") }
+        let first = try XCTUnwrap(tracks.first)
+        controller.startPlayback(tracks: tracks, startingAt: 0, shuffle: true)
+        controller.nextTrack()
+        XCTAssertEqual(controller.insertTracksAfterCurrent([first]), 1)
+        controller.nextTrack()
+        XCTAssertEqual(controller.currentTrack?.id, first.id)
+        XCTAssertEqual(controller.getCurrentQueueIndex(), 2)
+
+        let generatedIDs = Set(controller.getCurrentQueue().map(\.id))
+        let unscheduled = try XCTUnwrap(tracks.first { !generatedIDs.contains($0.id) })
+        let upcoming = controller.getUpcomingTracks(count: 1).first?.id
+        controller.updateQueue(tracks: tracks.filter { $0.id != unscheduled.id })
+
+        XCTAssertEqual(controller.currentTrack?.id, first.id)
+        XCTAssertEqual(controller.getCurrentQueueIndex(), 2)
+        controller.nextTrack()
+        XCTAssertEqual(controller.currentTrack?.id, upcoming)
+    }
+
     func testShuffleLookupRetainsFirstDuplicateObject() {
         let controller = makeController()
         let first = Track(title: "First")
