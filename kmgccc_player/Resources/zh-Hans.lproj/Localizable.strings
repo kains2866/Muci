@@ -186,7 +186,7 @@
 // MARK: - Edit Track
 "edit.track.title" = "编辑歌曲信息";
 "edit.track.artwork" = "插图";
-"edit.track.choose_image" = "选择图像...";
+"edit.track.choose_image" = "选择图像";
 "edit.track.remove_artwork" = "移除插图";
 "edit.track.metadata" = "元数据";
 "edit.track.track_title" = "歌曲标题";
