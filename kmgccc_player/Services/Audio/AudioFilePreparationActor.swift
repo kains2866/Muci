@@ -62,7 +62,7 @@ actor AudioFilePreparationActor {
     private var programDecoders: [String: CachedDecoder] = [:]
 
     private func openDecoder(_ url: URL, selection: AudioMediaSelection?) throws -> AudioDecoderResource {
-        guard let selection else { return try AudioDecoderFactory.open(url) }
+        guard let selection else { return try AudioDecoderFactory.openPhysical(url, recoverMP3TailEOF: true) }
         let fingerprint = try ReferencedFileIdentityProvider().fingerprint(for: url)
         let key = "\(url.standardizedFileURL.path)|\(fingerprint.fileSize)|\(fingerprint.modifiedAt)|\(selection.area ?? -1)"
         programDecoders = programDecoders.filter { $0.value.resource != nil }

@@ -23,7 +23,9 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
     private let dspFormat: DSPAudioFormat
     private let rangeStart: AVAudioFramePosition
     private let rangeLength: AVAudioFramePosition
+    private let recoverMP3TailEOF: Bool
     private var currentPosition: AVAudioFramePosition = 0
+    private var decodedEndFrame: AVAudioFramePosition?
     private var decodeBuffer: AVAudioPCMBuffer?
     private var lastDecodedChunk: (start: AVAudioFramePosition, pcm: CanonicalPCM)?
     /// Physically decoded past currentPosition, but not consumed by nextChunk.
@@ -33,9 +35,11 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
     init(
         file: AVAudioFile,
         startingFrame: AVAudioFramePosition = 0,
-        frameCount: AVAudioFrameCount? = nil
+        frameCount: AVAudioFrameCount? = nil,
+        recoverMP3TailEOF: Bool = false
     ) {
         self.file = file
+        self.recoverMP3TailEOF = recoverMP3TailEOF
         self.processingFormat = file.processingFormat
         let processingDSPFormat = CMSampleBufferFactory.dspAudioFormat(from: file.processingFormat)
         let fileDSPFormat = CMSampleBufferFactory.dspAudioFormat(from: file.fileFormat)
@@ -96,7 +100,7 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
         }
         let prefixCount = prefix?.frames ?? 0
         let decoded = prefixCount < Int(frames)
-            ? try decode(frames: frames - AVAudioFrameCount(prefixCount)) : nil
+            ? try decode(frames: frames - AVAudioFrameCount(prefixCount), at: start + Int64(prefixCount)) : nil
         let canonical: CanonicalPCM
         if let prefix, let decoded {
             var data = prefix.data
@@ -113,7 +117,12 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
         return canonical
     }
 
-    private func decode(frames: AVAudioFrameCount) throws -> CanonicalPCM {
+    private func decode(frames: AVAudioFrameCount, at position: AVAudioFramePosition) throws -> CanonicalPCM {
+        let absolutePosition = rangeStart + position
+        if let decodedEndFrame, absolutePosition >= decodedEndFrame {
+            return silentPCM(frames: frames)
+        }
+
         let buffer: AVAudioPCMBuffer
         if let decodeBuffer, decodeBuffer.frameCapacity >= frames {
             buffer = decodeBuffer
@@ -131,7 +140,28 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
             decodeBuffer = allocated
             buffer = allocated
         }
-        try file.read(into: buffer, frameCount: frames)
+        do {
+            try file.read(into: buffer, frameCount: frames)
+        } catch {
+            guard recoverMP3TailEOF else { throw error }
+            let errorInfo = error as NSError
+            let stream = file.fileFormat.streamDescription.pointee
+            let rangeEnd = rangeStart + rangeLength
+            let remaining = rangeEnd - absolutePosition
+            guard errorInfo.domain == NSOSStatusErrorDomain,
+                  errorInfo.code == Int(kAudioFileEndOfFileError),
+                  stream.mFormatID == kAudioFormatMPEGLayer3,
+                  rangeEnd == file.length,
+                  remaining > 0, remaining <= Int64(stream.mFramesPerPacket),
+                  file.framePosition == absolutePosition else {
+                throw error
+            }
+
+            // Core Audio can declare a slightly longer MP3 tail than it decodes.
+            // Keep the renderer's duration and DSP lookahead on the same timeline.
+            decodedEndFrame = absolutePosition
+            return silentPCM(frames: frames)
+        }
 
         guard let canonical = CMSampleBufferFactory.canonicalize(
             buffer,
@@ -152,6 +182,11 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
             ))
         }
         return canonical
+    }
+
+    private func silentPCM(frames: AVAudioFrameCount) -> CanonicalPCM {
+        CanonicalPCM(frames: Int(frames), channelCount: sourceChannelCount, sampleRate: sourceSampleRate,
+                     data: [Float](repeating: 0, count: Int(frames) * sourceChannelCount))
     }
 
     func peekChunk(
@@ -188,7 +223,8 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
             let needed = offset + count - received
             while (readAheadPCM?.frames ?? 0) < needed {
                 let existingCount = readAheadPCM?.frames ?? 0
-                let extra = try decode(frames: AVAudioFrameCount(needed - existingCount))
+                let extra = try decode(frames: AVAudioFrameCount(needed - existingCount),
+                                       at: currentPosition + Int64(existingCount))
                 var aheadData = readAheadPCM?.data ?? []
                 aheadData.append(contentsOf: extra.data)
                 readAheadPCM = CanonicalPCM(frames: existingCount + extra.frames,
@@ -208,7 +244,7 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
         let savedLast = lastDecodedChunk
         let savedAhead = readAheadPCM
         defer {
-            file.framePosition = savedPhysicalPosition
+            setDecoderPosition(savedPhysicalPosition)
             currentPosition = savedPosition
             lastDecodedChunk = savedLast
             readAheadPCM = savedAhead
@@ -219,18 +255,21 @@ nonisolated final class AVFilePCMProvider: RendererPCMProvider, @unchecked Senda
 
     func seek(to position: AVAudioFramePosition) throws {
         let clamped = max(0, min(position, rangeLength))
-        // AVAudioFile exposes seek via the settable framePosition property.
-        file.framePosition = rangeStart + clamped
+        setDecoderPosition(rangeStart + clamped)
         currentPosition = clamped
         lastDecodedChunk = nil
         readAheadPCM = nil
+    }
+
+    private func setDecoderPosition(_ position: AVAudioFramePosition) {
+        file.framePosition = min(position, decodedEndFrame ?? position)
     }
 
     func setDSPReadAheadEnabled(_ enabled: Bool) {
         guard dspReadAheadEnabled != enabled else { return }
         dspReadAheadEnabled = enabled
         if !enabled {
-            if readAheadPCM != nil { file.framePosition = rangeStart + currentPosition }
+            if readAheadPCM != nil { setDecoderPosition(rangeStart + currentPosition) }
             lastDecodedChunk = nil
             readAheadPCM = nil
         }
