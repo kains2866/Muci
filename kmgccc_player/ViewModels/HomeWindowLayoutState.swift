@@ -152,7 +152,9 @@ final class HomeWindowLayoutState {
         )
     }
 
-    private func updateGeometry(_ next: Geometry, commitDiscreteImmediately: Bool = false) {
+    private func updateGeometry(
+        _ next: Geometry, commitDiscreteImmediately: Bool = false, preserveLayoutMode: Bool = false
+    ) {
         if next != geometry {
             geometry = next
             geometryPublisher.send(next)
@@ -161,7 +163,7 @@ final class HomeWindowLayoutState {
             }
         }
         if commitDiscreteImmediately {
-            commitDiscreteSnapshotImmediately()
+            commitDiscreteSnapshotImmediately(preserveLayoutMode: preserveLayoutMode)
         }
     }
 
@@ -201,12 +203,15 @@ final class HomeWindowLayoutState {
         )
     }
 
-    func commitDiscreteSnapshotImmediately() {
+    func commitDiscreteSnapshotImmediately(preserveLayoutMode: Bool = false) {
         discreteSnapshotCommitWorkItem?.cancel()
         discreteSnapshotCommitWorkItem = nil
         pendingDiscreteSnapshot = nil
 
-        let next = Self.makeDiscreteSnapshot(from: geometry)
+        var next = Self.makeDiscreteSnapshot(from: geometry)
+        if preserveLayoutMode, next.hasValidLayout, discreteSnapshot.hasValidLayout {
+            next.mode = discreteSnapshot.mode
+        }
         guard next != discreteSnapshot else { return }
         discreteSnapshot = next
     }
@@ -270,7 +275,8 @@ final class HomeWindowLayoutState {
     func setGeometry(
         windowSize: CGSize,
         centerRect: CGRect,
-        commitDiscreteImmediately: Bool = false
+        commitDiscreteImmediately: Bool = false,
+        preserveLayoutMode: Bool = false
     ) {
         let quantizedSize = CGSize(
             width: quantize(windowSize.width, step: layoutEpsilon),
@@ -288,7 +294,11 @@ final class HomeWindowLayoutState {
             centerMinYInWindow: minY,
             centerMaxYInWindow: maxY
         )
-        updateGeometry(next, commitDiscreteImmediately: commitDiscreteImmediately)
+        updateGeometry(
+            next,
+            commitDiscreteImmediately: commitDiscreteImmediately,
+            preserveLayoutMode: preserveLayoutMode
+        )
     }
 
     func setCenterRect(_ rect: CGRect) {

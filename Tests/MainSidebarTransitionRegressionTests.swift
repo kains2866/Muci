@@ -41,6 +41,39 @@ struct MainSidebarTransitionRegressionTests {
             }
         }
 
+        for sidebarWidth in [CGFloat(0), Constants.Layout.sidebarDefaultWidth] {
+            let size = CGSize(width: 1440, height: 600)
+            layout.setGeometry(
+                windowSize: size,
+                centerRect: CGRect(x: sidebarWidth, y: 0, width: size.width - sidebarWidth, height: size.height),
+                commitDiscreteImmediately: true
+            )
+            let modeBeforeToggle = layout.discreteSnapshot.mode
+            let lyricsWidths: [CGFloat] = [48, 121, 186, 280]
+            for lyricsWidth in lyricsWidths {
+                let centerWidth = size.width - sidebarWidth - lyricsWidth
+                layout.setGeometry(
+                    windowSize: size,
+                    centerRect: CGRect(x: sidebarWidth, y: 0, width: centerWidth, height: size.height),
+                    commitDiscreteImmediately: true,
+                    preserveLayoutMode: true
+                )
+                let snapshot = layout.discreteSnapshot
+                if snapshot.mode != modeBeforeToggle {
+                    failures.append("Home changed card sizes during the lyrics transition")
+                }
+                if abs(CGFloat(snapshot.leftInset) - sidebarWidth) > 0.75
+                    || abs(CGFloat(snapshot.rightInset) - lyricsWidth) > 0.75
+                    || abs(snapshot.contentWidth - centerWidth) > 1.5 {
+                    failures.append("Home inset drift at lyrics width \(lyricsWidth), sidebar width \(sidebarWidth)")
+                }
+            }
+            layout.commitDiscreteSnapshotImmediately()
+            if layout.discreteSnapshot.mode == modeBeforeToggle {
+                failures.append("Home did not update card sizes after the lyrics transition")
+            }
+        }
+
         let settled = layout.discreteSnapshot
         let size = CGSize(width: 1250, height: 600)
         let intermediate = CGRect(x: 180, y: 0, width: 1070, height: 600)
