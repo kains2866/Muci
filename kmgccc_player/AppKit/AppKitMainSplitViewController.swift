@@ -267,12 +267,12 @@ final class AppKitMainSplitViewController: NSSplitViewController {
 
     func setSkinSceneActive(_ active: Bool) {
         isSkinScenePaneSuppressionActive = active
+        guard didApplyInitialLayout, LyricsSurfaceManager.shared.targetMode == .main else { return }
         setLyricsVisible(active ? false : appSession.uiState.lyricsVisible,
                          animated: false, preserveMirroredState: true)
         if !active {
             LyricsSurfaceManager.shared.reportMainVisible(
                 isLyricsVisible && !appSession.uiState.isWindowPlaybackQueueVisible
-                    && LyricsSurfaceManager.shared.targetMode == .main
             )
         }
     }
@@ -354,7 +354,8 @@ final class AppKitMainSplitViewController: NSSplitViewController {
     private func applyInitialLayoutFromMirroredState() {
         let uiState = appSession.uiState
         let targetSidebarVisible = uiState.sidebarVisible
-        let targetLyricsVisible = uiState.lyricsVisible
+        isSkinScenePaneSuppressionActive = uiState.usesSkinScene
+        let targetLyricsVisible = !isSkinScenePaneSuppressionActive && uiState.lyricsVisible
 
         PaneLayoutTrace.log(
             "splitView.applyInitialLayout ui sidebar=\(targetSidebarVisible) lyrics=\(targetLyricsVisible) sidebarWidth=\(uiState.sidebarLastWidth) lyricsWidth=\(uiState.lyricsWidth) before sidebarCollapsed=\(sidebarItem.isCollapsed) lyricsCollapsed=\(lyricsItem.isCollapsed) autosave=\(describeDefault(Self.splitAutosaveDefaultsKey))"

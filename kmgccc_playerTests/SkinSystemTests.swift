@@ -5,6 +5,32 @@ import XCTest
 
 final class SkinSystemTests: XCTestCase {
     @MainActor
+    func testWindowNowPlayingRemembersLyricsSeparatelyFromLibrary() throws {
+        let suiteName = "WindowNowPlayingLyrics.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(false, forKey: "ui.lyricsVisible")
+        let state = UIStateViewModel(defaults: defaults)
+
+        XCTAssertFalse(state.lyricsVisible)
+        state.showNowPlaying()
+        XCTAssertTrue(state.lyricsVisible)
+        state.returnToLibraryFromNowPlaying()
+        XCTAssertFalse(state.lyricsVisible)
+
+        state.lyricsVisible = true
+        state.showNowPlaying()
+        state.lyricsVisible = false
+        XCTAssertTrue(state.dismissNowPlayingForFullscreenPresentation())
+        XCTAssertTrue(state.lyricsVisible)
+
+        let reopened = UIStateViewModel(defaults: defaults)
+        XCTAssertTrue(reopened.lyricsVisible)
+        reopened.showNowPlaying()
+        XCTAssertFalse(reopened.lyricsVisible)
+    }
+
+    @MainActor
     func testZIPInstallCopyReplaceReloadRestartAndRemoval() async throws {
         let sandbox = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: true)

@@ -106,9 +106,7 @@ enum PlaybackCommandActions {
         MainWindowActivator.ensureMainWindow(appSession: appSession)
 
         let fullscreenManager = FullscreenWindowManager.shared
-        if fullscreenManager.isWindowedFullscreenActive {
-            fullscreenManager.closeFullscreenPlayerInWindow()
-        }
+        fullscreenManager.closeFullscreenPlayerInWindow()
         if fullscreenManager.isSystemFullscreenActive {
             fullscreenManager.closeFullscreenWindow()
         }
