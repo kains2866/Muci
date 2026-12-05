@@ -72,6 +72,75 @@ final class RendererDSPLookaheadTests: XCTestCase {
         XCTAssertEqual(source.position, 0)
     }
 
+    func testMP3OnePacketEarlyEOFPreservesAudioAndFillsDeclaredTail() throws {
+        let normal = try mp3Source(extraPackets: 0)
+        let source = try mp3Source(extraPackets: 1)
+        let decoded = try XCTUnwrap(normal.nextChunk(maxFrames: 8192))
+        let prefix = try XCTUnwrap(source.nextChunk(maxFrames: 8192))
+        XCTAssertTrue(decoded.data.contains { $0 != 0 })
+        XCTAssertEqual(prefix.data, decoded.data)
+        XCTAssertNil(try normal.nextChunk(maxFrames: 8192))
+
+        let tailStart = normal.totalFrames
+        let missingFrames = 1152
+        let silence = [Float](repeating: 0, count: missingFrames)
+        XCTAssertEqual(source.totalFrames - tailStart, Int64(missingFrames))
+        let range = RendererDSPSourceRange(source: source, format: source.sourceDSPFormat,
+            presentationStartSeconds: 0, normalizationGain: 1, decodePosition: tailStart)
+        let lookahead = try RendererDSPLookahead.read(frameCount: 128, format: source.sourceDSPFormat,
+            segmentIndex: 0, sourceFrame: tailStart, segmentCount: 1, segmentAt: { _ in range })
+        XCTAssertEqual(lookahead?.data, Array(silence.prefix(128)))
+        XCTAssertEqual(try source.nextChunk(maxFrames: 8192)?.data, silence)
+        XCTAssertNil(try source.nextChunk(maxFrames: 8192))
+
+        try source.seek(to: tailStart + 128)
+        XCTAssertEqual(try source.nextChunk(maxFrames: 8192)?.data, Array(silence.dropFirst(128)))
+        XCTAssertNil(try source.nextChunk(maxFrames: 8192))
+        try source.seek(to: 0)
+        XCTAssertEqual(try source.nextChunk(maxFrames: 8192)?.data, decoded.data)
+    }
+
+    func testMP3TwoPacketEarlyEOFStillThrows() throws {
+        let source = try mp3Source(extraPackets: 2)
+        let prefix = try XCTUnwrap(source.nextChunk(maxFrames: 8192))
+        XCTAssertEqual(source.totalFrames - Int64(prefix.frames), 2304)
+        XCTAssertThrowsError(try source.nextChunk(maxFrames: 8192)) { error in
+            XCTAssertEqual((error as NSError).domain, NSOSStatusErrorDomain)
+            XCTAssertEqual((error as NSError).code, Int(kAudioFileEndOfFileError))
+        }
+    }
+
+    func testMP3TailStillThrowsWhenPlaybackRecoveryIsDisabled() throws {
+        let source = try mp3Source(extraPackets: 1, recoverMP3TailEOF: false)
+        _ = try XCTUnwrap(source.nextChunk(maxFrames: 8192))
+        XCTAssertThrowsError(try source.nextChunk(maxFrames: 8192))
+    }
+
+    private func mp3Source(extraPackets: UInt8, recoverMP3TailEOF: Bool = true) throws -> AVFilePCMProvider {
+        // Core Audio documents the past-EOF read error this fixture relies on in macOS 27.
+        if #unavailable(macOS 27) { throw XCTSkip("The MP3 EOF fixture requires macOS 27 or later.") }
+        // A generated 100 ms, 440 Hz mono tone (44.1 kHz, 32 kbit/s).
+        // The Info header starts at byte 21; byte 32 holds the packet count (5).
+        var data = try XCTUnwrap(Data(base64Encoded: """
+        //tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAFAAACwABoaGhoaGhoaGhoaGhoaGhoaGhojo6Ojo6Ojo6Ojo6Ojo6O
+        jo6Ojo60tLS0tLS0tLS0tLS0tLS0tLS0tNra2tra2tra2tra2tra2tra2tra//////////////////////////8AAAAATGF2
+        YzYyLjI4AAAAAAAAAAAAAAAAJAMGAAAAAAAAAsBGZU2yAAAAAAD/+xDEAAAEdBNVVJCAMKYJrzcaIAIAAa05QAABWTo9UFAI
+        BgkB8HwfB8oCAIBhEHwf1Ag7E4f4g3AEk/bAYDgcDgAAAAAAKIkqmRRkCOkCSBaj94UB8BMb8CKUL6gaEvwkDSoAAADgCf/7
+        EsQCgoUcHS+90AAgm4OldY7gTIAAAOC4IEAFJQRgMbD4SaWFOYlBOYKASCQCLJAoAmvd3f+v1AASwAU7WEJZkYYYjCbpcmbj
+        jCYZAgaRl30JAVOxOwf/v////03fpjDQ4w4dMdODPv/7EMQEggUEHxgN+yJAsoOkaZ9kTIMwrxvjUM4cNOsbQwngbTXMAgZu
+        qHV+awbJpaHP1/QAVFAYAD+JFmIIb85g0BWGZyu4ZkgVxg1gXnEsYxRhjmE8g5LwT/sz/7f//6oAAADAAWAA//sSxAODxVgf
+        J6z7giCtBCRCvAAEAKAoJgYOY8hgYBTmPGt6fUUZisOJEs6QAmAQMpdO91f/8h+qGRGACYC4CJgIAmGCkF4aByqZnDjXmG6E
+        mYNIEpgHgbmBeBOYFYE5deL28I0BIgEC//sQxAKABPw7SBmjgACQhaDDnmAAGC8LCjIInhXB8mWsMWMlNv3IilnHB2N5vJkA
+        REWZhUFfljwswAOAFQxjtE1PET4BaLyT4TYyn6dQ1W6kiAQkJA1Bo99Z3iJMQU1FMy4xMDCqqqo=
+        """, options: .ignoreUnknownCharacters))
+        XCTAssertEqual(data[32], 5)
+        data[32] += extraPackets
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).mp3")
+        try data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        return try AVFilePCMProvider(file: AVAudioFile(forReading: url), recoverMP3TailEOF: recoverMP3TailEOF)
+    }
+
     func testAVFilePeekReusesPrefixAndRestoresRandomReplay() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
