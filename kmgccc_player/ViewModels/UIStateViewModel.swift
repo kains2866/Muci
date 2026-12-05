@@ -74,6 +74,7 @@ final class UIStateViewModel {
         static let sidebarVisible = "ui.sidebarVisible"
         static let sidebarLastWidth = "ui.sidebarLastWidth"
         static let lyricsVisible = "ui.lyricsVisible"
+        static let windowNowPlayingLyricsVisible = "ui.windowNowPlayingLyricsVisible"
         static let lyricsWidth = "ui.lyricsWidth"
         static let embeddedFullscreenTransientPaneState = "ui.embeddedFullscreenTransientPaneState"
         static let lastNonEmbeddedSidebarVisible = "ui.lastNonEmbedded.sidebarVisible"
@@ -83,7 +84,7 @@ final class UIStateViewModel {
         static let splitAutosaveFrames = "NSSplitView Subview Frames AppKitMainSplitView"
     }
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private var isLoadingPersistedLayoutState = false
     @ObservationIgnored private var sidebarNoticeDismissTask: Task<Void, Never>?
 
@@ -123,18 +124,24 @@ final class UIStateViewModel {
         }
     }
 
-    /// Whether the lyrics panel is visible (toggleable).
-    var lyricsVisible: Bool = false {
-        didSet {
-            traceLayoutWrite(
-                property: "lyricsVisible",
-                value: lyricsVisible,
-                oldValue: oldValue
-            )
-            if !lyricsVisible {
+    private var libraryLyricsVisible = false
+    private var windowNowPlayingLyricsVisible = true
+
+    /// Visibility preference for the native inspector in the current content mode.
+    var lyricsVisible: Bool {
+        get { contentMode == .nowPlaying ? windowNowPlayingLyricsVisible : libraryLyricsVisible }
+        set {
+            traceLayoutWrite(property: "lyricsVisible", value: newValue, oldValue: lyricsVisible)
+            if contentMode == .nowPlaying {
+                windowNowPlayingLyricsVisible = newValue
+                defaults.set(newValue, forKey: StorageKey.windowNowPlayingLyricsVisible)
+            } else {
+                libraryLyricsVisible = newValue
+                defaults.set(newValue, forKey: StorageKey.lyricsVisible)
+            }
+            if !newValue {
                 isWindowPlaybackQueueVisible = false
             }
-            defaults.set(lyricsVisible, forKey: StorageKey.lyricsVisible)
         }
     }
 
@@ -171,8 +178,16 @@ final class UIStateViewModel {
 
     // MARK: - Content Mode
 
+    @ObservationIgnored var onWindowNowPlayingChange: (() -> Void)?
+
     /// Current content mode (library, playback history, or now playing)
-    var contentMode: ContentMode = .library
+    var contentMode: ContentMode = .library {
+        didSet {
+            guard (oldValue == .nowPlaying) != (contentMode == .nowPlaying) else { return }
+            onWindowNowPlayingChange?()
+            isWindowPlaybackQueueVisible = false
+        }
+    }
 
     /// Optional day filter used when Home's listening calendar opens History.
     var playbackHistoryDate: Date?
@@ -440,7 +455,10 @@ final class UIStateViewModel {
     /// True when the current selection was reached by drilling in from Home.
     var isHomeDrilldown: Bool = false
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        windowNowPlayingLyricsVisible = defaults.object(forKey: StorageKey.windowNowPlayingLyricsVisible) == nil
+            || defaults.bool(forKey: StorageKey.windowNowPlayingLyricsVisible)
         isLoadingPersistedLayoutState = true
         defer { isLoadingPersistedLayoutState = false }
 
@@ -463,9 +481,7 @@ final class UIStateViewModel {
             sidebarLastWidth = CGFloat(savedWidth)
         }
 
-        if defaults.object(forKey: StorageKey.lyricsVisible) != nil {
-            lyricsVisible = defaults.bool(forKey: StorageKey.lyricsVisible)
-        }
+        libraryLyricsVisible = defaults.bool(forKey: StorageKey.lyricsVisible)
 
         let savedLyricsWidth = defaults.double(forKey: StorageKey.lyricsWidth)
         if savedLyricsWidth >= Double(Constants.Layout.lyricsPanelMinWidth)
@@ -519,7 +535,7 @@ final class UIStateViewModel {
         sidebarVisible = hasSavedSidebar
             ? defaults.bool(forKey: StorageKey.lastNonEmbeddedSidebarVisible)
             : true
-        lyricsVisible = hasSavedLyrics
+        libraryLyricsVisible = hasSavedLyrics
             ? defaults.bool(forKey: StorageKey.lastNonEmbeddedLyricsVisible)
             : true
 
@@ -538,7 +554,7 @@ final class UIStateViewModel {
         }
 
         defaults.set(sidebarVisible, forKey: StorageKey.sidebarVisible)
-        defaults.set(lyricsVisible, forKey: StorageKey.lyricsVisible)
+        defaults.set(libraryLyricsVisible, forKey: StorageKey.lyricsVisible)
         defaults.set(Double(sidebarLastWidth), forKey: StorageKey.sidebarLastWidth)
         defaults.set(Double(lyricsWidth), forKey: StorageKey.lyricsWidth)
         defaults.removeObject(forKey: StorageKey.splitAutosaveFrames)

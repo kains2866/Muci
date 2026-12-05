@@ -2972,10 +2972,6 @@ final class AppSessionHost: ObservableObject {
             AppSettings.shared.selectedFullscreenSkinID = fullscreenSkinID
         }
 
-        if scenario.forceLyricsVisible {
-            uiState.lyricsVisible = true
-        }
-
         if let librarySelectionMode = scenario.librarySelectionMode {
             await libraryVM.load()
             uiState.showLibrary()
@@ -3034,6 +3030,11 @@ final class AppSessionHost: ObservableObject {
             playerVM.play(track: track)
             await ThemeStore.shared.updateTheme(for: track)
             Log.debug("DebugLaunch: playing track \(track.title) (\(track.id.uuidString))", category: .ui)
+        }
+
+        if scenario.forceLyricsVisible {
+            uiState.lyricsVisible = true
+            AppKitMainSplitWindowController.setLyricsVisible(true, animated: false)
         }
 
         if scenario.showFullscreen {

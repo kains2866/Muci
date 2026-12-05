@@ -73,6 +73,7 @@ struct NowPlayingHostView: View {
             }
         }
         .onChange(of: skinManager.skin(for: selectedSkinID).scene != nil, initial: true) { _, hasScene in
+            guard uiState.contentMode == .nowPlaying else { return }
             AppKitMainSplitWindowController.setSkinSceneActive(hasScene)
         }
         .onChange(of: selectedSkinID) { oldValue, newValue in
@@ -97,7 +98,6 @@ struct NowPlayingHostView: View {
             TelemetryService.shared.setWindowNowPlayingVisible(true)
         }
         .onDisappear {
-            AppKitMainSplitWindowController.setSkinSceneActive(false)
             skinSession.deactivate()
             TelemetryService.shared.setWindowNowPlayingVisible(false)
             ledMeterProvider.releaseNowPlayingResources()
