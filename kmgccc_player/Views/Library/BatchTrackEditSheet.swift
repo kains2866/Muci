@@ -175,7 +175,7 @@ struct BatchTrackEditSheet: View {
             AppDialogFooter { footerView }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .appPopupSurface()
+        .appPopupAppearance()
         .tint(themeStore.accentColor)
         .accentColor(themeStore.accentColor)
         .onExitCommand(perform: onRequestClose)
