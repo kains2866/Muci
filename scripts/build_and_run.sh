@@ -5,7 +5,7 @@ set -euo pipefail
 CONFIGURATION="${CONFIGURATION:-Debug}"
 MODE="${1:-run}"
 APP_NAME="kmgccc_player"
-APP_PRODUCT="Muci"
+APP_PRODUCT="miuz"
 BUNDLE_ID="kmgccc.player"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
