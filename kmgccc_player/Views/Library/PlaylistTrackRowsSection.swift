@@ -464,6 +464,7 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
         private var dataRevision: AppKitPlaylistRowsDataRevision?
         private var presentation: AppKitPlaylistRowsPresentation?
         private var onRowPrepared: ((Int) -> Void)?
+        private var refreshOwedFromDrag = false
 
         private let cellIdentifier = NSUserInterfaceItemIdentifier("PlaylistTrackHostingCell")
         private let cells = NSHashTable<AppKitPlaylistTrackCellView<RowContent>>.weakObjects()
@@ -483,6 +484,7 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             dataRevision = nil
             presentation = nil
             onRowPrepared = nil
+            refreshOwedFromDrag = false
         }
 
         func update(
@@ -496,10 +498,19 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             // Reloading a hosting cell destroys its active SwiftUI gesture.
             // Apply playback/library presentation changes after mouse-up and
             // the drop animation, using the latest inputs from SwiftUI.
-            if presentation.trackDragActive, self.dataRevision != nil { return }
+            //
+            // Returning here also leaves the stored presentation unadvanced,
+            // so a drag end would otherwise look like "nothing changed". Record
+            // that a refresh is owed and apply it, unscoped, once the drag is over.
+            if presentation.trackDragActive, self.dataRevision != nil {
+                refreshOwedFromDrag = true
+                return
+            }
             let previousPresentation = self.presentation
             let dataChanged = self.dataRevision != dataRevision
             let presentationChanged = previousPresentation != presentation
+            let owedFromDrag = refreshOwedFromDrag
+            refreshOwedFromDrag = false
 
             self.rows = rows
             self.rowHeight = rowHeight
@@ -511,6 +522,10 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             guard let tableView else { return }
             if dataChanged {
                 tableView.reloadData()
+            } else if owedFromDrag {
+                // Changes that arrived mid-drag cannot be attributed to specific
+                // rows, so every materialized cell takes the latest inputs.
+                refreshHostedRows(in: tableView, scope: .all)
             } else if presentationChanged {
                 let scope = previousPresentation.map { presentation.refreshScope(comparedTo: $0) } ?? .all
                 refreshHostedRows(in: tableView, scope: scope)

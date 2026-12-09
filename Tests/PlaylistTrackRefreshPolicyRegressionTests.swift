@@ -163,6 +163,32 @@ struct PlaylistTrackRefreshPolicyRegressionTests {
             failures.append("Reused cell in rich mode must synchronously resolve new cached accent")
         }
 
+        // 8. playlistTrackRowsRefreshOwed forces a full refresh after a drag.
+        let owedAfterDrag = playlistTrackRowsRefreshOwed(
+            dataChanged: false, presentationChanged: false, refreshOwedFromDrag: true
+        )
+        if owedAfterDrag != .all {
+            failures.append("A drag that swallowed updates must owe a full refresh afterwards")
+        }
+        let owedForPresentationChange = playlistTrackRowsRefreshOwed(
+            dataChanged: false, presentationChanged: true, refreshOwedFromDrag: false
+        )
+        if owedForPresentationChange != .all {
+            failures.append("A presentation change must owe a full refresh")
+        }
+        let nothingOwed = playlistTrackRowsRefreshOwed(
+            dataChanged: false, presentationChanged: false, refreshOwedFromDrag: false
+        )
+        if nothingOwed != nil {
+            failures.append("No row scan is owed when nothing changed")
+        }
+        let reloadHandlesIt = playlistTrackRowsRefreshOwed(
+            dataChanged: true, presentationChanged: false, refreshOwedFromDrag: true
+        )
+        if reloadHandlesIt != nil {
+            failures.append("reloadData already rebuilds every cell, so no extra scan is owed")
+        }
+
         if !failures.isEmpty {
             for failure in failures {
                 fputs("FAIL: \(failure)\n", stderr)
