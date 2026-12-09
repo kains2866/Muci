@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="$ROOT/kmgccc_player.xcodeproj"
-SCHEME="kmgccc_player"
+PROJECT="$ROOT/miuz.xcodeproj"
+SCHEME="miuz"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kmgccc-verify.XXXXXX")"
 DERIVED_DATA="$WORK_DIR/DerivedData"
 PACKAGE_CACHE="$WORK_DIR/SourcePackages"
@@ -102,7 +102,7 @@ require_command xcodebuild
 require_command xcrun
 require_command git
 
-APP_PROCESS_NAME="${KMGCCC_APP_PROCESS_NAME:-kmgccc_player}"
+APP_PROCESS_NAME="${KMGCCC_APP_PROCESS_NAME:-miuz}"
 
 # The XCTest host is the App binary itself, so it carries the App's process name.
 # Another session that clears or launches the App during this run kills that host
@@ -161,7 +161,7 @@ run_step "ARM64 unsigned Debug build" 2400 \
 LRC_EXECUTABLE="$WORK_DIR/lrc-regression"
 run_step "LRC regression" 180 \
   xcrun swiftc -parse-as-library \
-    "$ROOT/kmgccc_player/Services/LDDC/LRCConverterService.swift" \
+    "$ROOT/miuz/Services/LDDC/LRCConverterService.swift" \
     "$ROOT/Tests/LRCConverterServiceRegressionTests.swift" \
     -o "$LRC_EXECUTABLE"
 run_step "LRC regression execution" 60 "$LRC_EXECUTABLE"
@@ -169,8 +169,8 @@ run_step "LRC regression execution" 60 "$LRC_EXECUTABLE"
 FORK_DISTRIBUTION_EXECUTABLE="$WORK_DIR/fork-distribution-regression"
 run_step "Fork distribution regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
-    "$ROOT/kmgccc_player/Services/UpdateCheck/UpdatePolicy.swift" \
-    "$ROOT/kmgccc_player/Services/CrashReporting/CrashReportModels.swift" \
+    "$ROOT/miuz/Services/UpdateCheck/UpdatePolicy.swift" \
+    "$ROOT/miuz/Services/CrashReporting/CrashReportModels.swift" \
     "$ROOT/Tests/ForkDistributionRegressionTests.swift" \
     -o "$FORK_DISTRIBUTION_EXECUTABLE"
 run_step "Fork distribution regression execution" 60 "$FORK_DISTRIBUTION_EXECUTABLE"
@@ -180,9 +180,9 @@ DEBUG_PRODUCTS="$DERIVED_DATA/Build/Products/Debug"
 run_step "Popup window chrome regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor -profile-generate \
     -I "$DEBUG_PRODUCTS" "$DEBUG_PRODUCTS/MotionKit.o" "$DEBUG_PRODUCTS/PopupKit.o" \
-    "$ROOT/kmgccc_player/AppKit/AppPopupWindowChrome.swift" \
-    "$ROOT/kmgccc_player/Views/Settings/DataManagement/SettingsLibraryImportRequest.swift" \
-    "$ROOT/kmgccc_player/Views/Settings/SettingsSplitView.swift" \
+    "$ROOT/miuz/AppKit/AppPopupWindowChrome.swift" \
+    "$ROOT/miuz/Views/Settings/DataManagement/SettingsLibraryImportRequest.swift" \
+    "$ROOT/miuz/Views/Settings/SettingsSplitView.swift" \
     "$ROOT/Tests/PopupWindowChromeRegressionTests.swift" \
     -o "$POPUP_CHROME_EXECUTABLE"
 run_step "Popup window chrome regression execution" 60 \
@@ -194,7 +194,7 @@ run_step "Main sidebar transition regression" 120 \
 PLAYLIST_TRACK_REFRESH_EXECUTABLE="$WORK_DIR/playlist-track-refresh-policy-regression"
 run_step "Playlist track refresh policy regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library \
-    "$ROOT/kmgccc_player/Views/Library/PlaylistTrackRefreshPolicy.swift" \
+    "$ROOT/miuz/Views/Library/PlaylistTrackRefreshPolicy.swift" \
     "$ROOT/Tests/PlaylistTrackRefreshPolicyRegressionTests.swift" \
     -o "$PLAYLIST_TRACK_REFRESH_EXECUTABLE"
 run_step "Playlist track refresh policy regression execution" 60 "$PLAYLIST_TRACK_REFRESH_EXECUTABLE"
@@ -202,7 +202,7 @@ run_step "Playlist track refresh policy regression execution" 60 "$PLAYLIST_TRAC
 LIBRARY_COMPLETION_EXECUTABLE="$WORK_DIR/library-completion-selection-regression"
 run_step "Library completion selection regression" 180 \
   xcrun swiftc -swift-version 6 -parse-as-library \
-    "$ROOT/kmgccc_player/Services/Import/LibraryCompletionOptions.swift" \
+    "$ROOT/miuz/Services/Import/LibraryCompletionOptions.swift" \
     "$ROOT/Tests/LibraryCompletionSelectionRegressionTests.swift" \
     -o "$LIBRARY_COMPLETION_EXECUTABLE"
 run_step "Library completion selection regression execution" 60 "$LIBRARY_COMPLETION_EXECUTABLE"
@@ -210,8 +210,8 @@ run_step "Library completion selection regression execution" 60 "$LIBRARY_COMPLE
 ENRICHMENT_ROW_ORDER_EXECUTABLE="$WORK_DIR/enrichment-row-order-regression"
 run_step "Enrichment progress row order regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -O \
-    "$ROOT/kmgccc_player/Services/Import/LibraryCompletionOptions.swift" \
-    "$ROOT/kmgccc_player/Services/Import/ImportEnrichmentRowSnapshot.swift" \
+    "$ROOT/miuz/Services/Import/LibraryCompletionOptions.swift" \
+    "$ROOT/miuz/Services/Import/ImportEnrichmentRowSnapshot.swift" \
     "$ROOT/Tests/ImportEnrichmentRowOrderRegressionTests.swift" \
     -o "$ENRICHMENT_ROW_ORDER_EXECUTABLE"
 run_step "Enrichment progress row order regression execution" 60 "$ENRICHMENT_ROW_ORDER_EXECUTABLE"
@@ -221,7 +221,7 @@ run_step "Enrichment progress row order regression execution" 60 "$ENRICHMENT_RO
 COST_BOUNDED_CACHE_EXECUTABLE="$WORK_DIR/cost-bounded-cache-regression"
 run_step "CostBoundedCache regression" 180 \
   xcrun swiftc -parse-as-library \
-    "$ROOT/kmgccc_player/Utilities/CostBoundedCache.swift" \
+    "$ROOT/miuz/Utilities/CostBoundedCache.swift" \
     "$ROOT/Tests/CostBoundedCacheRegressionTests.swift" \
     -o "$COST_BOUNDED_CACHE_EXECUTABLE"
 run_step "CostBoundedCache regression execution" 60 "$COST_BOUNDED_CACHE_EXECUTABLE"
@@ -229,7 +229,7 @@ run_step "CostBoundedCache regression execution" 60 "$COST_BOUNDED_CACHE_EXECUTA
 ARTWORK_CACHE_GENERATION_EXECUTABLE="$WORK_DIR/artwork-cache-generation-regression"
 run_step "Artwork cache generation regression" 180 \
   xcrun swiftc -swift-version 6 -parse-as-library \
-    "$ROOT/kmgccc_player/Services/Artwork/FastArtworkMemoryCache.swift" \
+    "$ROOT/miuz/Services/Artwork/FastArtworkMemoryCache.swift" \
     "$ROOT/Tests/FastArtworkMemoryCacheGenerationRegressionTests.swift" \
     -o "$ARTWORK_CACHE_GENERATION_EXECUTABLE"
 run_step "Artwork cache generation regression execution" 60 "$ARTWORK_CACHE_GENERATION_EXECUTABLE"
@@ -237,7 +237,7 @@ run_step "Artwork cache generation regression execution" 60 "$ARTWORK_CACHE_GENE
 DEVICE_TELEMETRY_EXECUTABLE="$WORK_DIR/device-telemetry-regression"
 run_step "DeviceTelemetry regression" 180 \
   xcrun swiftc -parse-as-library \
-    "$ROOT/kmgccc_player/Services/Telemetry/DeviceTelemetryClassifier.swift" \
+    "$ROOT/miuz/Services/Telemetry/DeviceTelemetryClassifier.swift" \
     "$ROOT/Tests/DeviceTelemetryClassifierRegressionTests.swift" \
     -o "$DEVICE_TELEMETRY_EXECUTABLE"
 run_step "DeviceTelemetry regression execution" 60 "$DEVICE_TELEMETRY_EXECUTABLE"
@@ -251,10 +251,10 @@ run_step "QQ artist artwork regression" 240 \
 WIKIMEDIA_ARTWORK_EXECUTABLE="$WORK_DIR/wikimedia-artist-artwork-regression"
 run_step "Wikimedia artist artwork regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
-    "$ROOT/kmgccc_player/Models/ArtistEntry.swift" \
-    "$ROOT/kmgccc_player/Models/ArtistArtworkSearch.swift" \
-    "$ROOT/kmgccc_player/Services/Cover/CoverServiceModels.swift" \
-    "$ROOT/kmgccc_player/Services/Cover/WikimediaArtistArtworkService.swift" \
+    "$ROOT/miuz/Models/ArtistEntry.swift" \
+    "$ROOT/miuz/Models/ArtistArtworkSearch.swift" \
+    "$ROOT/miuz/Services/Cover/CoverServiceModels.swift" \
+    "$ROOT/miuz/Services/Cover/WikimediaArtistArtworkService.swift" \
     "$ROOT/Tests/WikimediaArtistArtworkRegressionTests.swift" \
     -o "$WIKIMEDIA_ARTWORK_EXECUTABLE"
 run_step "Wikimedia artist artwork regression execution" 60 "$WIKIMEDIA_ARTWORK_EXECUTABLE"
@@ -262,10 +262,10 @@ run_step "Wikimedia artist artwork regression execution" 60 "$WIKIMEDIA_ARTWORK_
 WIKIDATA_METADATA_EXECUTABLE="$WORK_DIR/wikidata-artist-metadata-regression"
 run_step "Wikidata artist metadata regression" 120 \
   xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
-    "$ROOT/kmgccc_player/Models/ArtistEntry.swift" \
-    "$ROOT/kmgccc_player/Models/ArtistMetadataMatch.swift" \
-    "$ROOT/kmgccc_player/Services/Cover/WikimediaArtistArtworkService.swift" \
-    "$ROOT/kmgccc_player/Services/Cover/WikidataArtistMetadataService.swift" \
+    "$ROOT/miuz/Models/ArtistEntry.swift" \
+    "$ROOT/miuz/Models/ArtistMetadataMatch.swift" \
+    "$ROOT/miuz/Services/Cover/WikimediaArtistArtworkService.swift" \
+    "$ROOT/miuz/Services/Cover/WikidataArtistMetadataService.swift" \
     "$ROOT/Tests/WikidataArtistMetadataRegressionTests.swift" \
     -o "$WIKIDATA_METADATA_EXECUTABLE"
 run_step "Wikidata artist metadata regression execution" 60 "$WIKIDATA_METADATA_EXECUTABLE"
@@ -278,7 +278,7 @@ preflight_isolation
 run_step "XCTest" 1800 \
   xcodebuild -verbose \
     -project "$PROJECT" \
-    -scheme kmgccc_playerTests \
+    -scheme miuzTests \
     -configuration Debug \
     -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$DERIVED_DATA" \

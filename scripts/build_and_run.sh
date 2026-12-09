@@ -4,7 +4,7 @@ set -euo pipefail
 # Default configuration is Debug
 CONFIGURATION="${CONFIGURATION:-Debug}"
 MODE="${1:-run}"
-APP_NAME="kmgccc_player"
+APP_NAME="miuz"
 APP_PRODUCT="miuz"
 BUNDLE_ID="com.kains.miuz"
 
@@ -166,7 +166,7 @@ if [[ "$CONFIGURATION" == "Release" ]]; then
     XCODEBUILD_EXTRA_ARGS+=(ENABLE_CODE_COVERAGE=NO CLANG_ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO)
 fi
 if ! xcodebuild \
-    -project "$REPO_ROOT/kmgccc_player.xcodeproj" \
+    -project "$REPO_ROOT/miuz.xcodeproj" \
     -scheme "$APP_NAME" \
     -configuration "$CONFIGURATION" \
     -destination 'platform=macOS' \

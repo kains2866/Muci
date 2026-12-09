@@ -45,7 +45,7 @@ modern_resources="{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/list\",\"
 modern_call="{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"system.info\",\"arguments\":{}}}"
 
 discover_result="$(request "$modern_discover")"
-assert_jq "modern discovery" "$discover_result" '.jsonrpc == "2.0" and .result.capabilities.tools and (._meta["io.modelcontextprotocol/serverInfo"] | .name == "kmgccc_player" and .title == "miuz")'
+assert_jq "modern discovery" "$discover_result" '.jsonrpc == "2.0" and .result.capabilities.tools and (._meta["io.modelcontextprotocol/serverInfo"] | .name == "miuz" and .title == "miuz")'
 alias_discover_result="$(request "$modern_discover" "$MUCI_BIN")"
 [[ "$(jq -cS . <<< "$discover_result")" == "$(jq -cS . <<< "$alias_discover_result")" ]]
 printf 'pass: both CLI names expose the same MCP discovery\n'
@@ -107,7 +107,7 @@ legacy_result="$(
 )"
 legacy_initialize_result="$(jq -s 'map(select(.id == 10))[0]' <<<"$legacy_result")"
 legacy_ping_result="$(jq -s 'map(select(.id == 11))[0]' <<<"$legacy_result")"
-assert_jq "legacy initialize" "$legacy_initialize_result" '.result.protocolVersion == "2025-11-25" and .result.serverInfo.name == "kmgccc_player" and .result.serverInfo.title == "miuz"'
+assert_jq "legacy initialize" "$legacy_initialize_result" '.result.protocolVersion == "2025-11-25" and .result.serverInfo.name == "miuz" and .result.serverInfo.title == "miuz"'
 assert_jq "legacy ping" "$legacy_ping_result" '.result != null and .error == null'
 
 printf 'MCP stdio smoke passed.\n'

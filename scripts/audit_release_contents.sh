@@ -139,7 +139,7 @@ path_risk() {
   esac
 
   case "$lower" in
-    */privateartruntimeloader.swift|kmgccc_player/skins/scenev2/skingpubokeh.metal)
+    */privateartruntimeloader.swift|miuz/skins/scenev2/skingpubokeh.metal)
       # Public loader boundary / public SceneV2 fallback bokeh shader.
       return
       ;;
@@ -223,7 +223,7 @@ scan_known_restricted_worktree_roots() {
     'EncryptedArtAssets' \
     'BKArt.bundle' \
     'ArtRuntime.bundle' \
-    'kmgccc_player/Resources/BKArt.bundle'; do
+    'miuz/Resources/BKArt.bundle'; do
     [[ -e "$path" ]] || continue
     risk="$(path_risk "$path" || true)"
     case "$path" in
@@ -314,7 +314,7 @@ scan_history() {
           else if (lower ~ /(^|\/)bkthemes(\/|$)/) risk = "art-master-or-theme"
           else if (lower ~ /(^|\/)bkart\.bundle(\/|$)/) risk = "art-bundle"
           else if (lower ~ /(^|\/)scripts\/encrypt_art_assets\.swift$/ || lower ~ /(^|\/)scripts\/encrypted_asset_allowlist\.json$/) risk = "art-encryption-tooling"
-          else if (lower ~ /(^|\/)privateartruntimeloader\.swift$/ || lower == "kmgccc_player/skins/scenev2/skingpubokeh.metal") risk = ""
+          else if (lower ~ /(^|\/)privateartruntimeloader\.swift$/ || lower == "miuz/skins/scenev2/skingpubokeh.metal") risk = ""
           else if (lower ~ /bokeh.*\.met(al|allib)$/ || lower ~ /(^|\/)bokehtransition\/.*\.met(al|allib)$/ || lower ~ /(^|\/)privateshaders(\/|$)/ || lower ~ /(^|\/)privatebokeh(\/|$)/) risk = "bokeh-metal-library"
           else if (lower ~ /privateart|private_art|privateartwork|private_artwork|privateassets|private_assets/) risk = "legacy-art-path"
           else if (lower ~ /(bokeh|bktheme|bkart|encryptedart|privateart).*(backup|archive|copy|old|orig)/ || lower ~ /(backup|archive|copy|old|orig).*(bokeh|bktheme|bkart|encryptedart|privateart)/) risk = "art-material-backup-or-archive"

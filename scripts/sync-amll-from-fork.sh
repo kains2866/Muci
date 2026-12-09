@@ -4,7 +4,7 @@ set -euo pipefail
 APP_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEFAULT_AMLL_SOURCE="$APP_REPO_ROOT/Dependencies/Submodules/AMLLIntegration"
 AMLL_SOURCE="${AMLL_SOURCE:-$DEFAULT_AMLL_SOURCE}"
-AMLL_OUTPUT_DIR="${AMLL_OUTPUT_DIR:-$APP_REPO_ROOT/kmgccc_player/Resources/AMLL}"
+AMLL_OUTPUT_DIR="${AMLL_OUTPUT_DIR:-$APP_REPO_ROOT/miuz/Resources/AMLL}"
 PNPM_VERSION="11.1.0"
 
 sanitize_bundle_paths() {

@@ -858,7 +858,7 @@ func libraryLifecycleContractRoundTripsAndRejectsUnknownTopLevelParameters() thr
             isActive: true
         ),
         activeLibraryID: libraryID,
-        path: "/tmp/Agent Test/kmgccc_player Library",
+        path: "/tmp/Agent Test/miuz Library",
         unavailableSourceIDs: [UUID()],
         message: "switched"
     )

@@ -94,7 +94,7 @@ BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
   exit 2
 }
 FIRST_UUID="$(printf '%s\n' "$DSYM_UUIDS" | /usr/bin/awk 'NR == 1 { gsub(/-/, "", $1); print substr($1, 1, 12) }')"
-ARCHIVE_NAME="kmgccc_player_${APP_VERSION}_${BUILD_NUMBER}_${FIRST_UUID}.symbols.zip"
+ARCHIVE_NAME="miuz_${APP_VERSION}_${BUILD_NUMBER}_${FIRST_UUID}.symbols.zip"
 TEMP_ARCHIVE="$STAGING/$ARCHIVE_NAME"
 (cd "$STAGING" && COPYFILE_DISABLE=1 /usr/bin/zip -qry "$TEMP_ARCHIVE" manifest.json "$(basename "$DSYM")")
 

@@ -1808,7 +1808,7 @@ Follow this structured workflow to ensure lyrics quality:
 
     private var serverInfoValue: AutomationJSONValue {
         .object([
-            "name": .string("kmgccc_player"),
+            "name": .string("miuz"),
             "title": .string("miuz"),
             "version": .string(
                 ProcessInfo.processInfo.environment["KMGCCC_PLAYER_APP_VERSION"]

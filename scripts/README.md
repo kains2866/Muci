@@ -33,7 +33,7 @@ CONFIGURATION=Release ./scripts/build_and_run.sh
 构建 App 并执行 bundle 完整性检查，默认保留 DerivedData 缓存。该入口显式禁用本机构建扩展；需要全新构建时使用 `CLEAN_BUILD=1`，也可通过 `DERIVED_DATA_PATH` 指定独立目录。
 构建前后都会检查 MelismaKit 的依赖来源，默认 `MELISMAKIT_EXPECTED_SOURCE=auto`，按 Xcode 工程配置接受本地或远程依赖。
 
-用户协议和隐私政策位于受版本控制的 `kmgccc_player/LegalDocuments/`，属于公开且必需的运行资源；不要用本机忽略目录替代它们。
+用户协议和隐私政策位于受版本控制的 `miuz/LegalDocuments/`，属于公开且必需的运行资源；不要用本机忽略目录替代它们。
 
 ```sh
 ./scripts/build_app.sh Debug
@@ -74,13 +74,13 @@ OUTPUT_DIR=/tmp/kmgccc-player-release \
 检查 App 可执行文件、AMLL、外部 helper、MediaRemoteAdapter、本地化和许可证，并拒绝常见开发文件进入 bundle。
 
 ```sh
-./scripts/check-app-bundle.sh /path/to/kmgccc_player.app
+./scripts/check-app-bundle.sh /path/to/miuz.app
 ```
 
 ### check-app-process-state.sh
 
-默认只读检查当前是否已有 kmgccc_player 进程，并输出 PID、父进程、启动时间和实际命令路径。
-发现进程时返回失败码。传入 --terminate-existing 后，只处理精确匹配的 kmgccc_player 进程：
+默认只读检查当前是否已有 miuz 进程，并输出 PID、父进程、启动时间和实际命令路径。
+发现进程时返回失败码。传入 --terminate-existing 后，只处理精确匹配的 miuz 进程：
 先发送 TERM，等待退出，必要时发送 KILL。
 
     ./scripts/check-app-process-state.sh
@@ -129,7 +129,7 @@ Xcode 的 `Run Optional Build Hook` Build Phase 调用此适配器。默认设�
 
 ### `sync-amll-from-fork.sh`
 
-从 `Dependencies/Submodules/AMLLIntegration/` 只构建网格背景 bundle，并同步 `amll-background.js` 到 `kmgccc_player/Resources/AMLL/`。修改 fork 后运行此脚本，再检查网格背景资源和匹配的 Debug Build。
+从 `Dependencies/Submodules/AMLLIntegration/` 只构建网格背景 bundle，并同步 `amll-background.js` 到 `miuz/Resources/AMLL/`。修改 fork 后运行此脚本，再检查网格背景资源和匹配的 Debug Build。
 
 `components/` 包含各组件 bootstrap 子脚本，`lib/common.sh` 提供共享函数；它们由 `bootstrap.sh` 调用，不应作为独立入口。
 

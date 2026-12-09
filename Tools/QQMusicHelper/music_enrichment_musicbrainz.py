@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-_USER_AGENT = "myPlayer2/development (https://github.com/kmgcc/kmgccc_player)"
+_USER_AGENT = "myPlayer2/development (https://github.com/kmgcc/miuz)"
 _VERSION = re.compile(r"\b(live|acoustic|remaster(?:ed)?|instrumental|karaoke|demo|radio edit|re[ -]?record(?:ed|ing)?)\b|国语|粤语|现场|伴奏|重录", re.I)
 
 

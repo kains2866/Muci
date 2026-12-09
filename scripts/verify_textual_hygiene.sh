@@ -49,7 +49,7 @@ violations=0
 while IFS= read -r f; do
   [[ -n "$f" ]] || continue
   [[ "$f" =~ ^($allowed)$ ]] && continue
-  [[ "$f" =~ ^(kmgccc_player/|Dependencies/) ]] && continue
+  [[ "$f" =~ ^(miuz/|Dependencies/) ]] && continue
   [[ "$f" =~ (^|/)(LICENSE|Licenses)($|/) ]] && continue
   [[ "$f" =~ \.(png|jpg|jpeg|heic|webp|icns|pdf|zip|ttf|otf|woff2?|metal|metallib|car|wav|mp3|xcassets)$ ]] && continue
   [[ "$f" == .gitmodules ]] && continue
