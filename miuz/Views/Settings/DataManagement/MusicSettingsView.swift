@@ -605,11 +605,10 @@ struct MusicSettingsView: View {
     private var missingTracksSection: some View {
         SettingsSection("失效歌曲", headerTrailing: {
             if !unavailableTracks.isEmpty {
-                Button("一键删除") {
+                Button("一键删除", role: .destructive) {
                     trackDeletionRequest = TrackDeletionConfirmationRequest(tracks: unavailableTracks)
                 }
-                .buttonStyle(.bordered)
-                .clipShape(Capsule())
+                .buttonStyle(AppPanelButtonStyle())
                 .controlSize(.small)
                 .disabled(isWorking || !deletingTrackIDs.isEmpty)
             }

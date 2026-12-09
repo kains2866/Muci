@@ -118,13 +118,13 @@ struct BatchTrackEditSheet: View {
         var seenIDs = Set<UUID>()
         var duplicateCount = 0
         
-        print("[BatchTrackEditSheet] Initializing with \(tracks.count) tracks.")
+        Log.debug("[BatchTrackEditSheet] Initializing with \(tracks.count) tracks.", category: .ui)
         for (index, track) in tracks.enumerated() {
             let trackID = track.id
             let isDuplicate = seenIDs.contains(trackID)
             if isDuplicate {
                 duplicateCount += 1
-                print("[BatchTrackEditSheet] WARNING: Duplicate track ID detected: \(trackID) for track '\(track.title)'.")
+                Log.debug("[BatchTrackEditSheet] WARNING: Duplicate track ID detected: \(trackID) for track '\(track.title)'.", category: .ui)
             } else {
                 seenIDs.insert(trackID)
             }
@@ -135,7 +135,7 @@ struct BatchTrackEditSheet: View {
             let album = track.album
             let artwork = track.loadArtworkDataIfNeeded()
             
-            print("[BatchTrackEditSheet] Track [\(index)]: ID=\(trackID), Title='\(title)' (empty: \(title.isEmpty)), Artist='\(artist)' (empty: \(artist.isEmpty)), Album='\(album)' (empty: \(album.isEmpty))")
+            Log.debug("[BatchTrackEditSheet] Track [\(index)]: ID=\(trackID), Title='\(title)' (empty: \(title.isEmpty)), Artist='\(artist)' (empty: \(artist.isEmpty)), Album='\(album)' (empty: \(album.isEmpty))", category: .ui)
             
             snapshots.append(
                 BatchEditTrackSnapshot(
@@ -220,7 +220,7 @@ struct BatchTrackEditSheet: View {
             let savedCount = processStateByTrackID.values.filter { $0.saved }.count
             let skippedCount = processStateByTrackID.values.filter { $0.skipped }.count
             let failedCount = processStateByTrackID.values.filter { $0.saveError != nil }.count
-            print("[BatchTrackEditSheet] Batch Edit Session finished. Total tracks: \(totalCount), Saved successfully: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)")
+            Log.debug("[BatchTrackEditSheet] Batch Edit Session finished. Total tracks: \(totalCount), Saved successfully: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)", category: .ui)
         }
         .onChange(of: title) { _, _ in draftDidChange() }
         .onChange(of: artist) { _, _ in draftDidChange() }
@@ -790,12 +790,12 @@ struct BatchTrackEditSheet: View {
         statusMessage = "已跳过：\(track.title)"
 
         // Print diagnostics
-        print("[BatchTrackEditSheet] Skipped track '\(track.title)'.")
+        Log.debug("[BatchTrackEditSheet] Skipped track '\(track.title)'.", category: .ui)
         let totalCount = tracks.count
         let savedCount = processStateByTrackID.values.filter { $0.saved }.count
         let skippedCount = processStateByTrackID.values.filter { $0.skipped }.count
         let failedCount = processStateByTrackID.values.filter { $0.saveError != nil }.count
-        print("[BatchTrackEditSheet] Session Stats -> Total: \(totalCount), Saved: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)")
+        Log.debug("[BatchTrackEditSheet] Session Stats -> Total: \(totalCount), Saved: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)", category: .ui)
 
         if currentIndex < tracks.count - 1 {
             prepareTrack(at: currentIndex + 1, triggerAutoSearch: true)
@@ -810,11 +810,11 @@ struct BatchTrackEditSheet: View {
         then onSaved: (() -> Void)? = nil
     ) -> Bool {
         guard let track = currentTrack else {
-            print("[BatchTrackEditSheet] Save current track failed: No current track.")
+            Log.debug("[BatchTrackEditSheet] Save current track failed: No current track.", category: .ui)
             return false
         }
         guard !isSavingCurrent else {
-            print("[BatchTrackEditSheet] Save current track skipped: Already saving.")
+            Log.debug("[BatchTrackEditSheet] Save current track skipped: Already saving.", category: .ui)
             return false
         }
 
@@ -826,12 +826,12 @@ struct BatchTrackEditSheet: View {
             state.saveError = message
             processStateByTrackID[track.id] = state
             
-            print("[BatchTrackEditSheet] Failed to save track '\(track.title)': \(message)")
+            Log.debug("[BatchTrackEditSheet] Failed to save track '\(track.title)': \(message)", category: .ui)
             let totalCount = tracks.count
             let savedCount = processStateByTrackID.values.filter { $0.saved }.count
             let skippedCount = processStateByTrackID.values.filter { $0.skipped }.count
             let failedCount = processStateByTrackID.values.filter { $0.saveError != nil }.count
-            print("[BatchTrackEditSheet] Session Stats -> Total: \(totalCount), Saved: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)")
+            Log.debug("[BatchTrackEditSheet] Session Stats -> Total: \(totalCount), Saved: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)", category: .ui)
             
             return false
         }
@@ -842,12 +842,12 @@ struct BatchTrackEditSheet: View {
                 markTrackCompleted(track: track, edited: false)
                 statusMessage = "已完成：\(track.title)"
                 
-                print("[BatchTrackEditSheet] Track '\(track.title)' has no changes, marked completed.")
+                Log.debug("[BatchTrackEditSheet] Track '\(track.title)' has no changes, marked completed.", category: .ui)
                 let totalCount = tracks.count
                 let savedCount = processStateByTrackID.values.filter { $0.saved }.count
                 let skippedCount = processStateByTrackID.values.filter { $0.skipped }.count
                 let failedCount = processStateByTrackID.values.filter { $0.saveError != nil }.count
-                print("[BatchTrackEditSheet] Session Stats -> Total: \(totalCount), Saved: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)")
+                Log.debug("[BatchTrackEditSheet] Session Stats -> Total: \(totalCount), Saved: \(savedCount), Skipped: \(skippedCount), Failed: \(failedCount)", category: .ui)
             }
             onSaved?()
             return true
@@ -1240,8 +1240,9 @@ struct BatchTrackEditSheet: View {
         restoreWindowLyricsAfterDismiss = windowLyricsWasVisible
         didSuspendWindowLyricsSurface = false
 
-        print(
-            "[BatchTrackEditSheet] Enter batch editor. windowLyricsVisibleBefore=\(windowLyricsWasVisible)"
+        Log.debug(
+            "[BatchTrackEditSheet] Enter batch editor. windowLyricsVisibleBefore=\(windowLyricsWasVisible)",
+            category: .ui
         )
 
         uiState.lyricsPanelSuppressedByModal = true
@@ -1249,12 +1250,12 @@ struct BatchTrackEditSheet: View {
         NativeLyricsSurfaceManager.shared.setSeekHandler(seekBatchPreview, for: .batchPreview)
 
         guard windowLyricsWasVisible else {
-            print("[BatchTrackEditSheet] Window lyrics already hidden; no suspension needed.")
+            Log.debug("[BatchTrackEditSheet] Window lyrics already hidden; no suspension needed.", category: .ui)
             return
         }
 
         didSuspendWindowLyricsSurface = true
-        print("[BatchTrackEditSheet] Suspending window lyrics surface while batch editor is open.")
+        Log.debug("[BatchTrackEditSheet] Suspending window lyrics surface while batch editor is open.", category: .ui)
         LyricsSurfaceManager.shared.reportMainVisible(false)
     }
 
@@ -1262,17 +1263,18 @@ struct BatchTrackEditSheet: View {
         NativeLyricsSurfaceManager.shared.setSeekHandler(nil, for: .batchPreview)
         uiState.lyricsPanelSuppressedByModal = false
 
-        print(
-            "[BatchTrackEditSheet] Leave batch editor. windowLyricsWasVisibleBefore=\(restoreWindowLyricsAfterDismiss), didSuspend=\(didSuspendWindowLyricsSurface)"
+        Log.debug(
+            "[BatchTrackEditSheet] Leave batch editor. windowLyricsWasVisibleBefore=\(restoreWindowLyricsAfterDismiss), didSuspend=\(didSuspendWindowLyricsSurface)",
+            category: .ui
         )
 
         guard restoreWindowLyricsAfterDismiss else {
-            print("[BatchTrackEditSheet] Not restoring window lyrics because it was not visible before entering batch editor.")
+            Log.debug("[BatchTrackEditSheet] Not restoring window lyrics because it was not visible before entering batch editor.", category: .ui)
             didSuspendWindowLyricsSurface = false
             return
         }
 
-        print("[BatchTrackEditSheet] Restoring window lyrics surface after batch editor dismissal.")
+        Log.debug("[BatchTrackEditSheet] Restoring window lyrics surface after batch editor dismissal.", category: .ui)
         LyricsSurfaceManager.shared.reportMainVisible(true)
         lyricsVM.ensureLyricsLoaded(
             track: playerVM.currentTrack,
