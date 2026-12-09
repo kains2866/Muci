@@ -109,20 +109,14 @@ struct PlaylistTrackRowsSection: View {
 
     private var appKitRows: some View {
         let trackNumbers = albumRowNumbers
-        var rowIDsHasher = Hasher()
-        rowIDsHasher.combine(rows.count)
-        for row in rows {
-            rowIDsHasher.combine(row.id)
-        }
-
-        let rowHeightSum = rows.reduce(CGFloat.zero) { $0 + rowHeight(for: $1) }
+        let layout = playlistTrackRowsLayout(rows, albumNumbers: trackNumbers, rowHeight: rowHeight(for:))
         let bottomSpacerHeight: CGFloat = 160
-        let contentHeight = rowHeightSum + bottomSpacerHeight
+        let contentHeight = layout.height + bottomSpacerHeight
         let dataRevision = AppKitPlaylistRowsDataRevision(
             selectionIdentity: selectionIdentity,
             searchText: pageController.searchText,
             sourceFingerprint: pageController.page?.sourceFingerprint ?? "",
-            rowIDsHash: rowIDsHasher.finalize()
+            layoutFingerprint: layout.fingerprint
         )
         let presentation = AppKitPlaylistRowsPresentation(
             currentTrackID: currentTrackID,
@@ -205,11 +199,18 @@ struct PlaylistTrackRowsSection: View {
                         extendingRange: isShiftPressed
                     )
                 } else {
-                    guard let track = pageController.latestTrackFromLibrary(trackID: row.id) else { return }
+                    guard let track = pageController.latestTrackFromLibrary(trackID: row.id),
+                          let page = pageController.page,
+                          page.selection == libraryVM.currentSelection,
+                          page.selectionIdentity == selectionIdentity,
+                          let startIndex = page.queueIndexMap[row.id],
+                          page.queueTracks.indices.contains(startIndex),
+                          page.queueTracks[startIndex].id == row.id,
+                          track.availability.isPlayable
+                    else { return }
                     if case .album = selection {
-                        let startIndex = pageController.queueStartIndex(for: row.id)
                         playbackCoordinator.playTracks(
-                            queueTracks,
+                            page.queueTracks,
                             startingAt: startIndex,
                             libraryQueueSource: .librarySelection(selectionIdentity),
                             startPolicy: .forceSequentialTemporary
@@ -218,19 +219,25 @@ struct PlaylistTrackRowsSection: View {
                     }
                     playbackCoordinator.playTrack(
                         track,
-                        inQueueFrom: queueTracks,
+                        inQueueFrom: page.queueTracks,
                         libraryQueueSource: .librarySelection(selectionIdentity)
                     )
                 }
             },
             onLyricSnippetTap: {
-                guard let startTime = row.lyricSnippetStartTime,
-                      let track = pageController.latestTrackFromLibrary(trackID: row.id)
+                guard let startTime = row.lyricSnippetStartTime else { return }
+                guard let track = pageController.latestTrackFromLibrary(trackID: row.id),
+                      let page = pageController.page,
+                      page.selection == libraryVM.currentSelection,
+                      page.selectionIdentity == selectionIdentity,
+                      let startIndex = page.queueIndexMap[row.id],
+                      page.queueTracks.indices.contains(startIndex),
+                      page.queueTracks[startIndex].id == row.id,
+                      track.availability.isPlayable
                 else { return }
                 if case .album = selection {
-                    let startIndex = pageController.queueStartIndex(for: row.id)
                     playbackCoordinator.playTracks(
-                        queueTracks,
+                        page.queueTracks,
                         startingAt: startIndex,
                         seekTo: startTime,
                         libraryQueueSource: .librarySelection(selectionIdentity),
@@ -240,7 +247,7 @@ struct PlaylistTrackRowsSection: View {
                 }
                 playbackCoordinator.playTrack(
                     track,
-                    inQueueFrom: queueTracks,
+                    inQueueFrom: page.queueTracks,
                     seekTo: startTime,
                     libraryQueueSource: .librarySelection(selectionIdentity)
                 )
@@ -266,7 +273,7 @@ struct PlaylistTrackRowsSection: View {
                       pageController.toolbarSelectionIdentity == selectionIdentity else { return }
                 pageController.clearMultiselectState()
             },
-            previewContent: AnyView(floatingTrackCard(row, leadingIndexText: leadingIndexText)),
+            previewContent: { AnyView(floatingTrackCard(row, leadingIndexText: leadingIndexText)) },
             previewHeight: rowHeight(for: row)
         ) {
             LibraryTrackDragPayload(
@@ -372,7 +379,7 @@ private struct AppKitPlaylistRowsDataRevision: Equatable {
     let selectionIdentity: String
     let searchText: String
     let sourceFingerprint: String
-    let rowIDsHash: Int
+    let layoutFingerprint: Int
 }
 
 private struct AppKitPlaylistRowsPresentation: Equatable {
@@ -387,6 +394,27 @@ private struct AppKitPlaylistRowsPresentation: Equatable {
     let secondaryColor: Color
     let tertiaryColor: Color
     let artworkTintMode: AppSettings.ArtworkTintMode
+}
+
+extension AppKitPlaylistRowsPresentation {
+    func refreshScope(comparedTo previous: Self) -> PlaylistTrackRefreshScope {
+        let globalChanged = interactionsEnabled != previous.interactionsEnabled
+            || artworkLoadingEnabled != previous.artworkLoadingEnabled
+            || trackDragActive != previous.trackDragActive
+            || colorScheme != previous.colorScheme
+            || accentColor != previous.accentColor
+            || primaryColor != previous.primaryColor
+            || secondaryColor != previous.secondaryColor
+            || tertiaryColor != previous.tertiaryColor
+            || artworkTintMode != previous.artworkTintMode
+        return playlistTrackRefreshScope(
+            previousTrackID: previous.currentTrackID,
+            currentTrackID: currentTrackID,
+            previousHighlightID: previous.revealHighlightTrackID,
+            currentHighlightID: revealHighlightTrackID,
+            globalPresentationChanged: globalChanged
+        )
+    }
 }
 
 private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentable {
@@ -436,6 +464,7 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
         private var dataRevision: AppKitPlaylistRowsDataRevision?
         private var presentation: AppKitPlaylistRowsPresentation?
         private var onRowPrepared: ((Int) -> Void)?
+        private var refreshOwedFromDrag = false
 
         private let cellIdentifier = NSUserInterfaceItemIdentifier("PlaylistTrackHostingCell")
         private let cells = NSHashTable<AppKitPlaylistTrackCellView<RowContent>>.weakObjects()
@@ -455,6 +484,7 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             dataRevision = nil
             presentation = nil
             onRowPrepared = nil
+            refreshOwedFromDrag = false
         }
 
         func update(
@@ -468,9 +498,19 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             // Reloading a hosting cell destroys its active SwiftUI gesture.
             // Apply playback/library presentation changes after mouse-up and
             // the drop animation, using the latest inputs from SwiftUI.
-            if presentation.trackDragActive, self.dataRevision != nil { return }
+            //
+            // Returning here also leaves the stored presentation unadvanced,
+            // so a drag end would otherwise look like "nothing changed". Record
+            // that a refresh is owed and apply it, unscoped, once the drag is over.
+            if presentation.trackDragActive, self.dataRevision != nil {
+                refreshOwedFromDrag = true
+                return
+            }
+            let previousPresentation = self.presentation
             let dataChanged = self.dataRevision != dataRevision
-            let presentationChanged = self.presentation != presentation
+            let presentationChanged = previousPresentation != presentation
+            let owedFromDrag = refreshOwedFromDrag
+            refreshOwedFromDrag = false
 
             self.rows = rows
             self.rowHeight = rowHeight
@@ -480,10 +520,20 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             self.onRowPrepared = onRowPrepared
 
             guard let tableView else { return }
-            if dataChanged {
+            switch playlistTrackTableUpdateAction(
+                dataChanged: dataChanged,
+                owedFromDrag: owedFromDrag,
+                presentationChanged: presentationChanged,
+                scopedRefresh: {
+                    previousPresentation.map { presentation.refreshScope(comparedTo: $0) } ?? .all
+                }
+            ) {
+            case .none:
+                break
+            case .reloadData:
                 tableView.reloadData()
-            } else if presentationChanged {
-                refreshHostedRows(in: tableView)
+            case .refresh(let scope):
+                refreshHostedRows(in: tableView, scope: scope)
             }
         }
 
@@ -501,7 +551,8 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             let cell = (tableView.makeView(withIdentifier: cellIdentifier, owner: self) as? AppKitPlaylistTrackCellView<RowContent>)
                 ?? AppKitPlaylistTrackCellView<RowContent>(identifier: cellIdentifier)
             cells.add(cell)
-            cell.setRootView(PlaylistTrackCellContent(trackID: rows[row].id, content: rowContent(rows[row])))
+            let rowModel = rows[row]
+            cell.setRootView(rowContent(rowModel), trackModel: rowModel.trackRowModel)
             // Lets the cover warmup follow the rows the table is building.
             onRowPrepared?(row)
             return cell
@@ -518,16 +569,20 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             false
         }
 
-        private func refreshHostedRows(in tableView: NSTableView) {
+        private func refreshHostedRows(in tableView: NSTableView, scope: PlaylistTrackRefreshScope) {
             guard let rowContent else { return }
-            // Apply the latest explicit theme to every materialized hosting
-            // root while retaining each row's artwork and tint state.
             tableView.enumerateAvailableRowViews { rowView, index in
                 guard self.rows.indices.contains(index),
                       let cell = rowView.view(atColumn: 0) as? AppKitPlaylistTrackCellView<RowContent>
                 else { return }
                 let row = self.rows[index]
-                cell.setRootView(PlaylistTrackCellContent(trackID: row.id, content: rowContent(row)))
+                let trackModel = row.trackRowModel
+                guard shouldRefreshPlaylistTrackRow(
+                    trackID: row.id,
+                    scope: scope,
+                    rowChanged: cell.representedTrackModel != trackModel
+                ) else { return }
+                cell.setRootView(rowContent(row), trackModel: trackModel)
             }
         }
     }
@@ -569,22 +624,16 @@ private final class AppKitPlaylistRowsContainerView: NSView {
 
     override func layout() {
         super.layout()
-        tableView.frame = bounds
-        column.width = bounds.width
+        if tableView.frame != bounds { tableView.frame = bounds }
+        if column.width != bounds.width { column.width = bounds.width }
     }
-}
-
-private struct PlaylistTrackCellContent<Content: View>: View {
-    let trackID: UUID
-    let content: Content
-
-    var body: some View { content.id(trackID) }
 }
 
 @MainActor
 private final class AppKitPlaylistTrackCellView<Content: View>: NSTableCellView {
-    private var hostingView: NSHostingView<PlaylistTrackCellContent<Content>>?
+    private var hostingView: NSHostingView<Content>?
     private var hostingConstraints: [NSLayoutConstraint] = []
+    private(set) var representedTrackModel: TrackRowModel?
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
@@ -597,7 +646,8 @@ private final class AppKitPlaylistTrackCellView<Content: View>: NSTableCellView 
         nil
     }
 
-    func setRootView(_ rootView: PlaylistTrackCellContent<Content>) {
+    func setRootView(_ rootView: Content, trackModel: TrackRowModel) {
+        representedTrackModel = trackModel
         if let hostingView {
             hostingView.rootView = rootView
             return
@@ -620,6 +670,7 @@ private final class AppKitPlaylistTrackCellView<Content: View>: NSTableCellView 
 
     func releaseHostedContent() {
         guard let hostingView else { return }
+        representedTrackModel = nil
         if let responder = window?.firstResponder as? NSView,
            responder === hostingView || responder.isDescendant(of: hostingView) {
             window?.makeFirstResponder(nil)

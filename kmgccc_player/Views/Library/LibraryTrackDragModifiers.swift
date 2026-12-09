@@ -16,7 +16,7 @@ extension View {
         title: String,
         onSessionChanged: ((Bool) -> Void)? = nil,
         onSinkDropCompleted: (() -> Void)? = nil,
-        previewContent: AnyView? = nil,
+        previewContent: (() -> AnyView)? = nil,
         previewHeight: CGFloat? = nil,
         payload: @escaping () -> LibraryTrackDragPayload
     ) -> some View {
@@ -50,7 +50,7 @@ private struct LibraryTrackDragModifier: ViewModifier {
     let isEnabled: Bool
     let onSessionChanged: ((Bool) -> Void)?
     let onSinkDropCompleted: (() -> Void)?
-    let previewContent: AnyView?
+    let previewContent: (() -> AnyView)?
     let previewHeight: CGFloat?
     let payload: () -> LibraryTrackDragPayload
     @Environment(LibraryViewModel.self) private var libraryVM
@@ -82,7 +82,7 @@ private struct LibraryTrackDragModifier: ViewModifier {
         // selection is drawn from the dragged tracks in list order.
         let cards: [AnyView]
         if let previewContent, tracks.count == 1 {
-            cards = [themed(previewContent)]
+            cards = [themed(previewContent())]
         } else {
             cards = tracks.prefix(LibraryTrackDragPileView.maxVisibleCards).map { themed(AnyView(rowCard($0))) }
         }
