@@ -35,7 +35,7 @@ struct ForkDistributionRegressionTests {
             UpdateEnvironment.releaseChannelKey: "test",
             UpdateEnvironment.testPrimaryFeedURLKey: testFeed,
             UpdateEnvironment.testPublicKeyKey: signingKey,
-            UpdateEnvironment.bundleIdentifierKey: "kmgccc.player.test",
+            UpdateEnvironment.bundleIdentifierKey: "com.kains.miuz.test",
             UpdateEnvironment.displayNameKey: "Muci Test",
             primaryKey: testFeed,
             publicKey: signingKey,

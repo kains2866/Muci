@@ -13,7 +13,7 @@ import SwiftUI
 ///
 /// - `KMGCCC_DEBUG_PROMPTS_SANDBOX=<name>` keeps install history, What's New,
 ///   tip budgets and discovery progress in the domain
-///   `kmgccc.player.debug.prompts.<name>` instead of the real one.
+///   `com.kains.miuz.debug.prompts.<name>` instead of the real one.
 /// - `KMGCCC_DEBUG_INSTALL_HISTORY=fresh|upgrade:<build>` makes this launch
 ///   look like a fresh install, or like the first launch after upgrading from
 ///   `<build>`.
@@ -32,7 +32,7 @@ struct PromptDebugLaunchOptions {
 
     static let fastPlaybackSeconds: TimeInterval = 5
     static let fastCooldown: TimeInterval = 5
-    private static let sandboxPrefix = "kmgccc.player.debug.prompts."
+    private static let sandboxPrefix = "com.kains.miuz.debug.prompts."
 
     var sandboxSuiteName: String?
     var installHistorySeed: InstallHistorySeed?

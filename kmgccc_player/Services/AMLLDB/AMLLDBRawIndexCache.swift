@@ -17,7 +17,7 @@ final class AMLLDBRawIndexCache: ObservableObject {
 
     // MARK: - Logger
 
-    private static let logger = Logger(subsystem: "com.kmgccc.player", category: "AMLLDB")
+    private static let logger = Logger(subsystem: "com.kains.miuz", category: "AMLLDB")
 
     // MARK: - Published State
 
@@ -391,7 +391,7 @@ private nonisolated func parseAMLLDBRawIndexData(_ data: Data) throws -> ([AMLLD
         throw AMLLDBCacheError.invalidEncoding
     }
 
-    let logger = Logger(subsystem: "com.kmgccc.player", category: "AMLLDB")
+    let logger = Logger(subsystem: "com.kains.miuz", category: "AMLLDB")
     let lines = text.components(separatedBy: .newlines).filter { !$0.isEmpty }
     logger.info("[AMLLDB] Parsing \(lines.count) lines from index")
 

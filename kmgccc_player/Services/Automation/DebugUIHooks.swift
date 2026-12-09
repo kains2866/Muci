@@ -12,12 +12,12 @@ import OSLog
 /// Lets a measurement script repeat the navigation, fullscreen and skin actions
 /// that drive memory, without accessibility access. Inactive unless the process
 /// is launched with `KMGCCC_DEBUG_UI_HOOKS=1`. Each action is a Darwin
-/// notification, for example `notifyutil -p kmgccc.player.debug.route.home`;
+/// notification, for example `notifyutil -p com.kains.miuz.debug.route.home`;
 /// it calls the same entry point as the sidebar row, menu command or setting it
 /// stands for, then logs the resulting state in the `ui` category.
 @MainActor
 enum DebugUIHooks {
-    fileprivate static let prefix = "kmgccc.player.debug."
+    fileprivate static let prefix = "com.kains.miuz.debug."
     private static let actions = [
         "state",
         "route.home", "route.allsongs", "route.playlist.1", "route.playlist.2", "route.playlist.3",
@@ -38,7 +38,7 @@ enum DebugUIHooks {
     nonisolated static var diagnosticsEnabled: Bool { isEnabled }
     private static weak var appSession: AppSessionHost?
     private static var isInstalled = false
-    static let fullscreenLyricsToggleNotification = Notification.Name("kmgccc.player.debug.fullscreen.lyrics.toggle")
+    static let fullscreenLyricsToggleNotification = Notification.Name("com.kains.miuz.debug.fullscreen.lyrics.toggle")
     // The `ui` log category with public text: the measurement script reads
     // these lines from `log stream`, where `Log` interpolations are redacted.
     private nonisolated static let logger = Logger(subsystem: "kmg.myplayer2", category: LogCategory.ui.rawValue)

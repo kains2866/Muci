@@ -14,7 +14,7 @@ struct AMLLDBSearcher {
 
     // MARK: - Logger
 
-    private static let logger = Logger(subsystem: "com.kmgccc.player", category: "AMLLDB")
+    private static let logger = Logger(subsystem: "com.kains.miuz", category: "AMLLDB")
 
     // MARK: - Configuration
 

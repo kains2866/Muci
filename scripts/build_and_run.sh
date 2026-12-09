@@ -6,7 +6,7 @@ CONFIGURATION="${CONFIGURATION:-Debug}"
 MODE="${1:-run}"
 APP_NAME="kmgccc_player"
 APP_PRODUCT="miuz"
-BUNDLE_ID="kmgccc.player"
+BUNDLE_ID="com.kains.miuz"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"

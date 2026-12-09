@@ -49,7 +49,7 @@ nonisolated struct MusicEnrichmentHelperClient: Sendable {
         var cacheDirectory: String? = Self.cacheDirectory
 
         nonisolated static let cacheDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "kmgccc_player", isDirectory: true)
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.kains.miuz", isDirectory: true)
             .appendingPathComponent("MusicEnrichment", isDirectory: true).path
     }
 

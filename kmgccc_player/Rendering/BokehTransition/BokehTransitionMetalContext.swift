@@ -83,7 +83,7 @@ final class BokehTransitionMetalContext {
     let manifest: BokehTransitionMetalManifest?
 
     private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "com.kmgccc.player",
+        subsystem: Bundle.main.bundleIdentifier ?? "com.kains.miuz",
         category: "BokehTransition"
     )
 

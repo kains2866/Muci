@@ -17,7 +17,7 @@ struct LyricsSearchHelper {
 
     // MARK: - Logger
 
-    private static let logger = Logger(subsystem: "com.kmgccc.player", category: "LyricsSearchHelper")
+    private static let logger = Logger(subsystem: "com.kains.miuz", category: "LyricsSearchHelper")
 
     // MARK: - Search Configuration
 

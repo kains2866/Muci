@@ -63,7 +63,7 @@ nonisolated struct AudioOutputDeviceDescriptor: Equatable, Sendable {
 
 extension Notification.Name {
     static let audioOutputDevicePreferenceDidChange = Notification.Name(
-        "com.kmgccc.player.audioOutputDevicePreferenceDidChange"
+        "com.kains.miuz.audioOutputDevicePreferenceDidChange"
     )
 }
 

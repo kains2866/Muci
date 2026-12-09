@@ -45,7 +45,7 @@ struct LDDCSearchSection: View {
     @Environment(LibraryCacheServices.self) private var cacheServices
 
     // MARK: - Logger
-    private static let logger = Logger(subsystem: "com.kmgccc.player", category: "LyricsSearch")
+    private static let logger = Logger(subsystem: "com.kains.miuz", category: "LyricsSearch")
     
     @State private var searchTitle = ""
     @State private var searchArtist = ""

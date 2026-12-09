@@ -599,7 +599,7 @@ private final class AutomationJobIPCFixture {
             await activeSession.libraryViewModel.syncVisibleStateFromRepositoryAfterImport()
 
             let socketURL = socketDirectoryURL.appendingPathComponent("automation.sock")
-            let bundleIdentifier = "com.kmgccc.player.tests.\(UUID().uuidString.lowercased())"
+            let bundleIdentifier = "com.kains.miuz.tests.\(UUID().uuidString.lowercased())"
             let createdServer = try AutomationIPCServer(
                 appSession: createdHost,
                 bundleIdentifier: bundleIdentifier,

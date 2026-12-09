@@ -57,7 +57,7 @@ nonisolated enum StorageLocations {
     static var bundleCachesURL: URL {
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return root.appendingPathComponent(Bundle.main.bundleIdentifier ?? "kmgccc.player", isDirectory: true)
+        return root.appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.kains.miuz", isDirectory: true)
     }
 
     static var httpStoragesRootURL: URL {

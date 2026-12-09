@@ -1832,7 +1832,7 @@ final class SystemNowPlayingProvider: ExternalPlaybackProvider {
     // an identity string for cache/lyrics/artwork lookup, but it is frozen at the moment we
     // confirm a track change and does not flip mid-track just because album/duration/bundle
     // drifted.
-    private static let selfBundleID: String = (Bundle.main.bundleIdentifier ?? "kmgccc.player").lowercased()
+    private static let selfBundleID: String = (Bundle.main.bundleIdentifier ?? "com.kains.miuz").lowercased()
     private static let adapterOwnerBundleIDs: Set<String> = [
         "com.apple.perl",
         "com.apple.perl5",

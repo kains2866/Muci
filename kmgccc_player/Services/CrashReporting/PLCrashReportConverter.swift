@@ -39,7 +39,7 @@ nonisolated enum PLCrashReportConverter {
             occurredAt: occurredAt,
             importedAt: importedAt,
             app: CrashAppInfo(
-                bundleID: appInfo?.applicationIdentifier ?? Bundle.main.bundleIdentifier ?? "kmgccc.player",
+                bundleID: appInfo?.applicationIdentifier ?? Bundle.main.bundleIdentifier ?? "com.kains.miuz",
                 version: appInfo?.applicationMarketingVersion
                     ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
                     ?? "unknown",

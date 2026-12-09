@@ -33,7 +33,7 @@ nonisolated struct LibraryRecoveryState: Codable, Sendable, Equatable {
 nonisolated struct LibraryRecoveryStateStore {
     static func defaultURL(
         fileManager: FileManager = .default,
-        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "kmgccc.player"
+        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.kains.miuz"
     ) -> URL {
         let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
