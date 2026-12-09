@@ -11,16 +11,16 @@ import SwiftUI
 
 /// Launch environment switches, read once at launch.
 ///
-/// - `KMGCCC_DEBUG_PROMPTS_SANDBOX=<name>` keeps install history, What's New,
+/// - `MIUZ_DEBUG_PROMPTS_SANDBOX=<name>` keeps install history, What's New,
 ///   tip budgets and discovery progress in the domain
 ///   `com.kains.miuz.debug.prompts.<name>` instead of the real one.
-/// - `KMGCCC_DEBUG_INSTALL_HISTORY=fresh|upgrade:<build>` makes this launch
+/// - `MIUZ_DEBUG_INSTALL_HISTORY=fresh|upgrade:<build>` makes this launch
 ///   look like a fresh install, or like the first launch after upgrading from
 ///   `<build>`.
-/// - `KMGCCC_DEBUG_PROMPTS_RESET=1` empties the sandbox before the launch.
-/// - `KMGCCC_DEBUG_COHORT=upgraded|new|new-settled` replaces the cohort
+/// - `MIUZ_DEBUG_PROMPTS_RESET=1` empties the sandbox before the launch.
+/// - `MIUZ_DEBUG_COHORT=upgraded|new|new-settled` replaces the cohort
 ///   (`new` installed today, `new-settled` installed three days ago).
-/// - `KMGCCC_DEBUG_PROMPTS_FAST=1` shortens the listening threshold and the
+/// - `MIUZ_DEBUG_PROMPTS_FAST=1` shortens the listening threshold and the
 ///   prompt cooldown to a few seconds.
 ///
 /// Switches that write prompt state act only inside a sandbox.
@@ -44,11 +44,11 @@ struct PromptDebugLaunchOptions {
 
     init(environment: [String: String]) {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
-        if let name = environment["KMGCCC_DEBUG_PROMPTS_SANDBOX"], !name.isEmpty,
+        if let name = environment["MIUZ_DEBUG_PROMPTS_SANDBOX"], !name.isEmpty,
            name.unicodeScalars.allSatisfy(allowed.contains) {
             sandboxSuiteName = Self.sandboxPrefix + name
         }
-        switch environment["KMGCCC_DEBUG_INSTALL_HISTORY"] {
+        switch environment["MIUZ_DEBUG_INSTALL_HISTORY"] {
         case "fresh":
             installHistorySeed = .fresh
         case let value? where value.hasPrefix("upgrade:"):
@@ -56,9 +56,9 @@ struct PromptDebugLaunchOptions {
         default:
             installHistorySeed = nil
         }
-        resetsState = environment["KMGCCC_DEBUG_PROMPTS_RESET"] == "1"
-        fastMode = environment["KMGCCC_DEBUG_PROMPTS_FAST"] == "1"
-        switch environment["KMGCCC_DEBUG_COHORT"] {
+        resetsState = environment["MIUZ_DEBUG_PROMPTS_RESET"] == "1"
+        fastMode = environment["MIUZ_DEBUG_PROMPTS_FAST"] == "1"
+        switch environment["MIUZ_DEBUG_COHORT"] {
         case "upgraded": simulatedCohort = (.upgraded, 0)
         case "new": simulatedCohort = (.newInstall, 0)
         case "new-settled": simulatedCohort = (.newInstall, 3)
@@ -77,7 +77,7 @@ struct PromptDebugLaunchOptions {
         guard let sandboxSuiteName else {
             if writesState {
                 Log.warning(
-                    "[PromptDebug] reset, install history and cohort switches need KMGCCC_DEBUG_PROMPTS_SANDBOX; ignored",
+                    "[PromptDebug] reset, install history and cohort switches need MIUZ_DEBUG_PROMPTS_SANDBOX; ignored",
                     category: .ui
                 )
             }

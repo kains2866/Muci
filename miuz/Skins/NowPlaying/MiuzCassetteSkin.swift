@@ -15,16 +15,16 @@ import SwiftUI
 
 struct MiuzCassetteSkin: NowPlayingSkin {
     let descriptor = SkinDescriptor(
-        id: "kmgccc.cassette",
-        name: NSLocalizedString("skin.kmgccc_cassette.name", comment: ""),
-        detail: NSLocalizedString("skin.kmgccc_cassette.detail", comment: ""),
+        id: "miuz.cassette",
+        name: NSLocalizedString("skin.miuz_cassette.name", comment: ""),
+        detail: NSLocalizedString("skin.miuz_cassette.detail", comment: ""),
         systemImage: "music.note.list",
         presentation: SkinPresentationPolicy(artBackgroundResourceProfile: .foreground),
         audio: SkinAudioDefaults(window: .miniPlayerLED, fullscreen: .off, supportsEmbeddedVisualizer: false),
         artwork: SkinArtworkDefaults(scale: 1.25),
         fullscreenTypography: SkinDescriptor.coverTypography,
         legacy: SkinLegacySettings(
-            visualizerNamespace: "skin.kmgcccCassette",
+            visualizerNamespace: "skin.miuzCassette",
             previousFullscreenVisualization: .miniPlayerLED,
             defaultsMiniPlayerSpectrumOn: false
         )
@@ -439,7 +439,7 @@ private struct CassetteArtwork: View, Equatable {
     let tint: CassetteTintPalette
     var isolatedPart: String? = nil
     @Environment(\.skinComponentConfiguration) private var componentConfiguration
-    @AppStorage("skin.kmgcccCassette.showKmgLook") private var showKmgLook: Bool = false
+    @AppStorage("skin.miuzCassette.showKmgLook") private var showKmgLook: Bool = false
     @Environment(\.displayScale) private var displayScale
     @State private var adjustedArtworkImage: NSImage?
     @State private var adjustedArtworkKey: String?
@@ -451,8 +451,8 @@ private struct CassetteArtwork: View, Equatable {
     @State private var loadedThemeImages: CassetteThemeImageSet?
     @State private var loadedThemeImagesKey: String?
 
-    @AppStorage("skin.kmgcccCassette.visualizerMode") private var normalVisualizerMode: String = "off"
-    @AppStorage("skin.kmgcccCassette.fullscreen.visualizerMode") private var fullscreenVisualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.visualizerMode") private var normalVisualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.fullscreen.visualizerMode") private var fullscreenVisualizerMode: String = "off"
 
     private var kmgLookTransitionAnimation: Animation? {
         context.motionPolicy.animation(for: context.motionTokens[.contentReplacement])
@@ -1753,8 +1753,8 @@ private final class CassetteHoleRotationHostView: NSView {
 
 private struct CassetteOverlay: View {
     let context: SkinContext
-    @AppStorage("skin.kmgcccCassette.visualizerMode") private var normalVisualizerMode: String = "off"
-    @AppStorage("skin.kmgcccCassette.fullscreen.visualizerMode") private var fullscreenVisualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.visualizerMode") private var normalVisualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.fullscreen.visualizerMode") private var fullscreenVisualizerMode: String = "off"
 
     var body: some View {
         let usesFullscreenLayout = context.usesFullscreenPlayerLayout
@@ -1786,8 +1786,8 @@ private struct CassetteOverlay: View {
 }
 
 private struct MiuzCassetteNormalSettingsView: View {
-    @AppStorage("skin.kmgcccCassette.visualizerMode") private var visualizerMode: String = "off"
-    @AppStorage("skin.kmgcccCassette.showKmgLook") private var showKmgLook: Bool = false
+    @AppStorage("skin.miuzCassette.visualizerMode") private var visualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.showKmgLook") private var showKmgLook: Bool = false
     @Environment(LEDMeterServiceProvider.self) private var ledMeterProvider
 
     var body: some View {
@@ -1805,7 +1805,7 @@ private struct MiuzCassetteNormalSettingsView: View {
             ))
 
             SettingsSwitchRow(
-                title: NSLocalizedString("skin.kmgccc_cassette.show_kmg", comment: ""),
+                title: NSLocalizedString("skin.miuz_cassette.show_kmg", comment: ""),
                 isOn: $showKmgLook
             )
         }
@@ -1813,8 +1813,8 @@ private struct MiuzCassetteNormalSettingsView: View {
 }
 
 private struct MiuzCassetteFullscreenSettingsView: View {
-    @AppStorage("skin.kmgcccCassette.fullscreen.visualizerMode") private var visualizerMode: String = "off"
-    @AppStorage("skin.kmgcccCassette.showKmgLook") private var showKmgLook: Bool = false
+    @AppStorage("skin.miuzCassette.fullscreen.visualizerMode") private var visualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.showKmgLook") private var showKmgLook: Bool = false
     @AppStorage("fullscreenArtBackgroundEnabled") private var fullscreenArtBackgroundEnabled: Bool = true
     @Environment(\.fullscreenSettingsPresentationStyle) private var presentationStyle
     @Environment(\.settingsAppForegroundColors) private var appColors
@@ -1839,7 +1839,7 @@ private struct MiuzCassetteFullscreenSettingsView: View {
             ), titleFont: presentationStyle.rowLabelFont, titleColor: presentationStyle.settingsPrimaryTextColor(appColors: appColors))
 
             SettingsSwitchRow(
-                title: NSLocalizedString("skin.kmgccc_cassette.show_kmg", comment: ""),
+                title: NSLocalizedString("skin.miuz_cassette.show_kmg", comment: ""),
                 isOn: $showKmgLook,
                 titleFont: presentationStyle.rowLabelFont,
                 titleColor: presentationStyle.settingsPrimaryTextColor(appColors: appColors)

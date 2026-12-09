@@ -8,7 +8,7 @@ enum DebugCrashTrigger {
     @MainActor
     static func scheduleIfRequested() {
         guard !didSchedule,
-              let mode = ProcessInfo.processInfo.environment["KMGCCC_CRASH_TEST_MODE"],
+              let mode = ProcessInfo.processInfo.environment["MIUZ_CRASH_TEST_MODE"],
               ["main-abort", "background-abort", "main-segv"].contains(mode)
         else { return }
         didSchedule = true
@@ -35,7 +35,7 @@ enum DebugCrashTrigger {
     }
 
     private static var requestedDelaySeconds: Double {
-        guard let rawValue = ProcessInfo.processInfo.environment["KMGCCC_CRASH_TEST_DELAY_SECONDS"],
+        guard let rawValue = ProcessInfo.processInfo.environment["MIUZ_CRASH_TEST_DELAY_SECONDS"],
               let value = Double(rawValue),
               value.isFinite else {
             return 3

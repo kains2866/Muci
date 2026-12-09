@@ -658,7 +658,7 @@ private final class AppKitMainRootViewController: NSViewController {
     ///   this process.
     /// - `static` removes the live backdrop from the pane entirely.
     ///
-    /// `KMGCCC_PANE_GLASS_MODE` selects a mode for A/B measurement.
+    /// `MIUZ_PANE_GLASS_MODE` selects a mode for A/B measurement.
     private enum LyricsPaneGlassMode: String {
         case withinWindow
         case behindWindow
@@ -666,7 +666,7 @@ private final class AppKitMainRootViewController: NSViewController {
     }
 
     private static var lyricsPaneGlassMode: LyricsPaneGlassMode {
-        let raw = ProcessInfo.processInfo.environment["KMGCCC_PANE_GLASS_MODE"]?
+        let raw = ProcessInfo.processInfo.environment["MIUZ_PANE_GLASS_MODE"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         guard let raw, let mode = LyricsPaneGlassMode(rawValue: raw) else {

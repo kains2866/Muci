@@ -270,10 +270,10 @@ final class ReferencedNCMConversionService {
 
         let operationID = UUID()
         let temporaryDirectory = authorization.directoryURL
-            .appendingPathComponent(".kmgccc-ncm-\(operationID.uuidString)", isDirectory: true)
+            .appendingPathComponent(".miuz-ncm-\(operationID.uuidString)", isDirectory: true)
         let sourceBookmark = try bookmarkResolver.refreshBookmark(for: sourceURL)
         let reservationPlaceholder = authorization.directoryURL
-            .appendingPathComponent(".kmgccc-ncm-\(operationID.uuidString).pending")
+            .appendingPathComponent(".miuz-ncm-\(operationID.uuidString).pending")
         let record = NCMConversionRecord(
             id: operationID,
             sourceIdentity: sourceFingerprint.identity,

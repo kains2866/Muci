@@ -589,7 +589,7 @@ private nonisolated final class Engine: @unchecked Sendable {
         guard let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue(),
               let kernels = Kernels(device: device) else { return nil }
-        queue.label = "kmgccc.progressiveBlur"
+        queue.label = "miuz.progressiveBlur"
         self.kernels = kernels
         self.queue = queue
     }

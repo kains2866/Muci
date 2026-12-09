@@ -822,7 +822,6 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(PROJECT_DIR)/docs/skills/kmgccc-player-automation",
 				"$(PROJECT_DIR)/docs/skills/miuz-automation",
 			);
 			name = "Copy Agent Skill";
@@ -832,7 +831,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "set -euo pipefail\nfor skill in miuz-automation kmgccc-player-automation; do\n  SRC=\"$PROJECT_DIR/docs/skills/$skill\"\n  DST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Skills/$skill\"\n  test -f \"$SRC/SKILL.md\"\n  rm -rf \"$DST\"\n  mkdir -p \"$(dirname \"$DST\")\"\n  COPYFILE_DISABLE=1 /usr/bin/ditto \"$SRC\" \"$DST\"\n  /usr/bin/xattr -cr \"$DST\" 2>/dev/null || true\ndone\n";
+			shellScript = "set -euo pipefail\nfor skill in miuz-automation; do\n  SRC=\"$PROJECT_DIR/docs/skills/$skill\"\n  DST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Skills/$skill\"\n  test -f \"$SRC/SKILL.md\"\n  rm -rf \"$DST\"\n  mkdir -p \"$(dirname \"$DST\")\"\n  COPYFILE_DISABLE=1 /usr/bin/ditto \"$SRC\" \"$DST\"\n  /usr/bin/xattr -cr \"$DST\" 2>/dev/null || true\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

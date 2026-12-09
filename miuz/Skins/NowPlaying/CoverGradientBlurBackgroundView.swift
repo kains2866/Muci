@@ -291,7 +291,7 @@ struct CoverGradientBlurBackgroundView: View {
     private static let liveArtworkQuietInterval: TimeInterval = 0.2
     private static let liveArtworkRenderInterval: TimeInterval = 0.25
     private static let debugSkipsRender =
-        ProcessInfo.processInfo.environment["KMGCCC_DEBUG_SKIP_COVER_BLUR"] == "1"
+        ProcessInfo.processInfo.environment["MIUZ_DEBUG_SKIP_COVER_BLUR"] == "1"
 
     var body: some View {
         GeometryReader { geometry in
@@ -373,7 +373,7 @@ struct CoverGradientBlurBackgroundView: View {
     private func performRender() async {
         let key = renderKey
 
-        // Measurement switch: KMGCCC_DEBUG_SKIP_COVER_BLUR=1 keeps the previous
+        // Measurement switch: MIUZ_DEBUG_SKIP_COVER_BLUR=1 keeps the previous
         // backdrop so an A/B run can tell whether the backdrop render and its
         // full-canvas upload are what stalls the frame after a track switch.
         if Self.debugSkipsRender { return }
@@ -602,7 +602,7 @@ enum CoverGradientBlurRenderer {
     private nonisolated static let defaultInternalRenderScale: CGFloat = 0.4
 
     nonisolated static func internalRenderScale() -> CGFloat {
-        if let raw = ProcessInfo.processInfo.environment["KMGCCC_CGB_RENDER_SCALE"],
+        if let raw = ProcessInfo.processInfo.environment["MIUZ_CGB_RENDER_SCALE"],
            let v = Double(raw), v > 0.05, v <= 1.0 {
             return CGFloat(v)
         }

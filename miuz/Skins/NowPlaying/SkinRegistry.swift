@@ -106,9 +106,9 @@ enum SkinRegistry {
         }
     }
 
-    static let defaultSkinID: String = "kmgccc.cassette"
+    static let defaultSkinID: String = "miuz.cassette"
 
-    static let defaultFullscreenSkinID: String = "kmgccc.cassette"
+    static let defaultFullscreenSkinID: String = "miuz.cassette"
 
     static var fullscreenSkins: [any NowPlayingSkin] {
         catalog.skins(for: .fullscreen)

@@ -31,18 +31,18 @@ enum SharedCoreImageContext {
               let queue = device.makeCommandQueue() else {
             return CIContext(options: options)
         }
-        queue.label = "kmgccc.coreimage.interactive"
+        queue.label = "miuz.coreimage.interactive"
         return CIContext(mtlCommandQueue: queue, options: options)
     }()
 
-    /// `KMGCCC_CI_MEMORY_LIMIT_MB` caps the memory the context allocates for a
+    /// `MIUZ_CI_MEMORY_LIMIT_MB` caps the memory the context allocates for a
     /// render; measurement runs compare it with the system default.
     private nonisolated static var options: [CIContextOption: Any] {
         var options: [CIContextOption: Any] = [
             .cacheIntermediates: false,
             .useSoftwareRenderer: false,
         ]
-        if let raw = ProcessInfo.processInfo.environment["KMGCCC_CI_MEMORY_LIMIT_MB"],
+        if let raw = ProcessInfo.processInfo.environment["MIUZ_CI_MEMORY_LIMIT_MB"],
            let megabytes = Int(raw), megabytes > 0 {
             options[.memoryTarget] = megabytes
         }

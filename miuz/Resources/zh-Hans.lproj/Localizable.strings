@@ -66,10 +66,10 @@
 "skin.apple_style.detail" = "AMLL Mesh Gradient 流体背景 + 画框封面";
 "skin.rotating_cover.name" = "光碟";
 "skin.rotating_cover.detail" = "黑胶风格光碟";
-"skin.kmgccc_cassette.name" = "磁带";
-"skin.kmgccc_cassette.detail" = "磁带卡座";
-"skin.kmgccc_cassette.show_led" = "显示 LED";
-"skin.kmgccc_cassette.show_kmg" = "显示 kmg";
+"skin.miuz_cassette.name" = "磁带";
+"skin.miuz_cassette.detail" = "磁带卡座";
+"skin.miuz_cassette.show_led" = "显示 LED";
+"skin.miuz_cassette.show_kmg" = "显示 kmg";
 "skin.cover_gradient_blur.name" = "全景";
 "skin.cover_gradient_blur.detail" = "封面铺满 + 渐进模糊 + 主色渐变背景（全屏专用）";
 

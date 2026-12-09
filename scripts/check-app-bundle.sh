@@ -46,7 +46,6 @@ require_file "$RESOURCES/SpectrumFrames.bin" "Pre-recorded spectrum frames"
 require_executable "$RESOURCES/Tools/miuz-automation" "miuz automation CLI"
 require_executable "$RESOURCES/Tools/player-automation" "Compatible automation CLI"
 require_file "$RESOURCES/Skills/miuz-automation/SKILL.md" "miuz Automation Skill"
-require_file "$RESOURCES/Skills/kmgccc-player-automation/SKILL.md" "Compatible Automation Skill"
 
 require_file "$RESOURCES/AMLL/background.html" "AMLL background page"
 require_file "$RESOURCES/AMLL/amll-background.js" "AMLL background runtime"

@@ -115,7 +115,7 @@ nonisolated struct LibraryPaths: Sendable, Equatable {
             settingsRootURL.appendingPathComponent("DomainMigrationBackups", isDirectory: true),
             settingsRootURL.appendingPathComponent("domain-migration.json"),
             settingsRootURL.appendingPathComponent("library-upgrade.json"),
-            rootURL.appendingPathComponent(".kmgccc-library-manifest.json"),
+            rootURL.appendingPathComponent(".miuz-library-manifest.json"),
         ]
     }
 

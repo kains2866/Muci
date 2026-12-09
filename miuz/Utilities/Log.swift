@@ -82,7 +82,7 @@ enum LogConfig {
     }
 
     private nonisolated static let configuredLevel: LogLevel? = {
-        guard let rawValue = processEnvironment["KMGCCC_LOG_LEVEL"]?
+        guard let rawValue = processEnvironment["MIUZ_LOG_LEVEL"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased(),
             !rawValue.isEmpty
@@ -106,15 +106,15 @@ enum LogConfig {
         }
     }()
 
-    nonisolated static let webViewDebugEnabled = processEnvironment["KMGCCC_DEBUG_WEBVIEW"] == "1"
+    nonisolated static let webViewDebugEnabled = processEnvironment["MIUZ_DEBUG_WEBVIEW"] == "1"
 
-    nonisolated static let perfDebugEnabled = processEnvironment["KMGCCC_DEBUG_PERF"] == "1"
+    nonisolated static let perfDebugEnabled = processEnvironment["MIUZ_DEBUG_PERF"] == "1"
 
-    nonisolated static let libraryScanDebugEnabled = processEnvironment["KMGCCC_DEBUG_LIBRARY_SCAN"] == "1"
+    nonisolated static let libraryScanDebugEnabled = processEnvironment["MIUZ_DEBUG_LIBRARY_SCAN"] == "1"
 
-    nonisolated static let miniPlayerFGDebugEnabled = processEnvironment["KMGCCC_DEBUG_MINIPLAYER_FG"] == "1"
+    nonisolated static let miniPlayerFGDebugEnabled = processEnvironment["MIUZ_DEBUG_MINIPLAYER_FG"] == "1"
 
-    nonisolated static let spectrumDebugEnabled = processEnvironment["KMGCCC_DEBUG_SPECTRUM"] == "1"
+    nonisolated static let spectrumDebugEnabled = processEnvironment["MIUZ_DEBUG_SPECTRUM"] == "1"
 
     nonisolated static var debugEnabledCategories: Set<LogCategory> {
         _logConfigLock.lock()
@@ -124,7 +124,7 @@ enum LogConfig {
     
     private nonisolated(unsafe) static var _audioVerbose = false
     nonisolated static var audioVerbose: Bool {
-        get { _audioVerbose || processEnvironment["KMGCCC_DEBUG_AUDIO_VERBOSE"] == "1" }
+        get { _audioVerbose || processEnvironment["MIUZ_DEBUG_AUDIO_VERBOSE"] == "1" }
         set { _audioVerbose = newValue }
     }
 
@@ -138,8 +138,8 @@ enum LogConfig {
             #else
             return _sampleBusDiagnosticsVerbose
                 || audioVerbose
-                || processEnvironment["KMGCCC_DEBUG_SAMPLEBUS"] == "1"
-                || processEnvironment["KMGCCC_DEBUG_SAMPLE_BUS"] == "1"
+                || processEnvironment["MIUZ_DEBUG_SAMPLEBUS"] == "1"
+                || processEnvironment["MIUZ_DEBUG_SAMPLE_BUS"] == "1"
             #endif
         }
         set { _sampleBusDiagnosticsVerbose = newValue }
@@ -148,33 +148,33 @@ enum LogConfig {
     private nonisolated(unsafe) static var _gaplessVerbose = false
     /// Gapless playback diagnostics (prefetch / schedule / boundary commit / AAC
     /// trim / boundary probe). Off by default so normal Debug runs aren't flooded.
-    /// Set this or `KMGCCC_DEBUG_GAPLESS_VERBOSE=1` to restore the full trace.
+    /// Set this or `MIUZ_DEBUG_GAPLESS_VERBOSE=1` to restore the full trace.
     nonisolated static var gaplessVerbose: Bool {
-        get { _gaplessVerbose || processEnvironment["KMGCCC_DEBUG_GAPLESS_VERBOSE"] == "1" }
+        get { _gaplessVerbose || processEnvironment["MIUZ_DEBUG_GAPLESS_VERBOSE"] == "1" }
         set { _gaplessVerbose = newValue }
     }
 
     private nonisolated(unsafe) static var _themeColorVerbose = false
     nonisolated static var themeColorVerbose: Bool {
-        get { _themeColorVerbose || processEnvironment["KMGCCC_DEBUG_THEME_COLOR_VERBOSE"] == "1" }
+        get { _themeColorVerbose || processEnvironment["MIUZ_DEBUG_THEME_COLOR_VERBOSE"] == "1" }
         set { _themeColorVerbose = newValue }
     }
 
     private nonisolated(unsafe) static var _playbackStatsVerbose = false
     nonisolated static var playbackStatsVerbose: Bool {
-        get { _playbackStatsVerbose || processEnvironment["KMGCCC_DEBUG_PLAYBACK_STATS_VERBOSE"] == "1" }
+        get { _playbackStatsVerbose || processEnvironment["MIUZ_DEBUG_PLAYBACK_STATS_VERBOSE"] == "1" }
         set { _playbackStatsVerbose = newValue }
     }
 
     private nonisolated(unsafe) static var _mainThreadStallLoggingEnabled = false
     nonisolated static var mainThreadStallLoggingEnabled: Bool {
-        get { _mainThreadStallLoggingEnabled || processEnvironment["KMGCCC_DEBUG_MAIN_THREAD_STALL"] == "1" }
+        get { _mainThreadStallLoggingEnabled || processEnvironment["MIUZ_DEBUG_MAIN_THREAD_STALL"] == "1" }
         set { _mainThreadStallLoggingEnabled = newValue }
     }
 
     private nonisolated(unsafe) static var _menuDiagnosticsVerbose = false
     nonisolated static var menuDiagnosticsVerbose: Bool {
-        get { _menuDiagnosticsVerbose || processEnvironment["KMGCCC_DEBUG_MENU_DIAGNOSTICS_VERBOSE"] == "1" }
+        get { _menuDiagnosticsVerbose || processEnvironment["MIUZ_DEBUG_MENU_DIAGNOSTICS_VERBOSE"] == "1" }
         set { _menuDiagnosticsVerbose = newValue }
     }
 
@@ -183,7 +183,7 @@ enum LogConfig {
         get {
             #if DEBUG
             return _trackArtworkCacheVerbose
-                || processEnvironment["KMGCCC_DEBUG_TRACK_ARTWORK_CACHE"] == "1"
+                || processEnvironment["MIUZ_DEBUG_TRACK_ARTWORK_CACHE"] == "1"
             #else
             return _trackArtworkCacheVerbose
             #endif
@@ -193,7 +193,7 @@ enum LogConfig {
 
     nonisolated static let printToConsole: Bool = {
         #if DEBUG
-        return processEnvironment["KMGCCC_LOG_PRINT_TO_CONSOLE"] == "1"
+        return processEnvironment["MIUZ_LOG_PRINT_TO_CONSOLE"] == "1"
         #else
         return false
         #endif
@@ -319,7 +319,7 @@ enum Log {
 
     /// Dedicated output path for MiniPlayer foreground diagnostics.
     /// Bypasses Log's level/category gates — controlled solely by
-    /// `KMGCCC_DEBUG_MINIPLAYER_FG=1` at process launch.
+    /// `MIUZ_DEBUG_MINIPLAYER_FG=1` at process launch.
     nonisolated static func miniPlayerFG(
         _ message: @autoclosure () -> String
     ) {
@@ -758,7 +758,7 @@ nonisolated enum LyricsRuntimeProfile {
     private nonisolated(unsafe) static var finalizeWorkItem: DispatchWorkItem?
 
     nonisolated static let enabled: Bool = {
-        let rawValue = ProcessInfo.processInfo.environment["KMGCCC_LYRICS_RUNTIME_PROFILE"]?
+        let rawValue = ProcessInfo.processInfo.environment["MIUZ_LYRICS_RUNTIME_PROFILE"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         return rawValue == "1" || rawValue == "true" || rawValue == "yes" || rawValue == "on"

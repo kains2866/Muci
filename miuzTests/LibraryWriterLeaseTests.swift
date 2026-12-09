@@ -120,7 +120,7 @@ final class LibraryWriterLeaseTests: XCTestCase {
         )
         XCTAssertGreaterThanOrEqual(descriptor, 0)
         defer { _ = Darwin.close(descriptor) }
-        XCTAssertEqual(kmgccc_flock(descriptor, LOCK_EX | LOCK_NB), 0)
+        XCTAssertEqual(miuz_flock(descriptor, LOCK_EX | LOCK_NB), 0)
 
         XCTAssertThrowsError(try LibraryWriterLease.acquire(paths: paths)) { error in
             guard case LibraryWriterLeaseError.libraryInUse = error else {
@@ -128,7 +128,7 @@ final class LibraryWriterLeaseTests: XCTestCase {
             }
         }
 
-        XCTAssertEqual(kmgccc_flock(descriptor, LOCK_UN), 0)
+        XCTAssertEqual(miuz_flock(descriptor, LOCK_UN), 0)
         let lease = try LibraryWriterLease.acquire(paths: paths)
         lease.release()
     }

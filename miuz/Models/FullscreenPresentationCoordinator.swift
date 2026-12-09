@@ -35,7 +35,7 @@ public enum FullscreenVisualizerMode: String, CaseIterable, Identifiable, Codabl
 public enum FullscreenSkinID: String, CaseIterable, Identifiable {
     case coverLed = "coverLed"
     case appleStyle = "appleStyle"
-    case kmgcccCassette = "kmgccc.cassette"
+    case miuzCassette = "miuz.cassette"
     case rotatingCover = "rotatingCover"
     case coverGradientBlur = "fullscreen.coverGradientBlur"
 

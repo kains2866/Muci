@@ -6,25 +6,25 @@ final class LibraryBootstrapTests: XCTestCase {
     func testReleaseIgnoresInheritedAutomaticQuitScenario() {
         XCTAssertFalse(DebugLaunchScenarioPolicy.allowsScenario(
             isDebugBuild: false,
-            environment: ["KMGCCC_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
+            environment: ["MIUZ_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
         ))
     }
 
     func testReleaseProofScenarioRequiresExplicitMeasurementHooks() {
         XCTAssertTrue(DebugLaunchScenarioPolicy.allowsScenario(
             isDebugBuild: false,
-            environment: ["KMGCCC_DEBUG_UI_HOOKS": "1", "KMGCCC_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
+            environment: ["MIUZ_DEBUG_UI_HOOKS": "1", "MIUZ_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
         ))
         XCTAssertFalse(DebugLaunchScenarioPolicy.allowsScenario(
             isDebugBuild: false,
-            environment: ["KMGCCC_DEBUG_UI_HOOKS": "0", "KMGCCC_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
+            environment: ["MIUZ_DEBUG_UI_HOOKS": "0", "MIUZ_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
         ))
     }
 
     func testDebugKeepsExistingProofScenarioEntry() {
         XCTAssertTrue(DebugLaunchScenarioPolicy.allowsScenario(
             isDebugBuild: true,
-            environment: ["KMGCCC_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
+            environment: ["MIUZ_DEBUG_PROOF_QUIT_AFTER_SECONDS": "1"]
         ))
     }
 

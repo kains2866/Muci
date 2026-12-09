@@ -26,7 +26,7 @@ _VERSION = re.compile(r"\b(live|acoustic|remaster(?:ed)?|instrumental|karaoke|de
 
 def _request_slot() -> None:
     # Helpers are short lived; a process-local timer cannot enforce MB's limit.
-    path = Path(tempfile.gettempdir()) / f"kmgccc-player-musicbrainz-{os.getuid()}.rate"
+    path = Path(tempfile.gettempdir()) / f"miuz-musicbrainz-{os.getuid()}.rate"
     with path.open("a+") as state:
         fcntl.flock(state, fcntl.LOCK_EX)
         state.seek(0)

@@ -316,7 +316,7 @@ struct SettingsView: View {
         let hasHostBackground = surface == .window
             ? skin.scene == nil || skin.sceneComponents.contains("background.host")
             : skin.fullscreenSettingsView == nil && skin.sceneComponents.contains("background.host")
-        if hasHostBackground || (surface == .fullscreen && [ClassicLEDSkin.id, RotatingCoverSkin.id, "kmgccc.cassette"].contains(skin.id)) {
+        if hasHostBackground || (surface == .fullscreen && [ClassicLEDSkin.id, RotatingCoverSkin.id, "miuz.cassette"].contains(skin.id)) {
             result.append(entry("启用艺术背景", keywords: "封面 背景"))
         }
 
@@ -327,8 +327,8 @@ struct SettingsView: View {
             result += [entry("CD 模式", keywords: "唱片"), entry("皮肤音频可视化", keywords: "频谱 LED 电平")]
         case AppleStyleSkin.skinID:
             result += [entry("动态背景"), entry("流体速度", keywords: "背景 动画"), entry("皮肤音频可视化", keywords: "频谱 LED 电平")]
-        case "kmgccc.cassette":
-            result += [entry("LED 电平表", keywords: "频谱"), entry(NSLocalizedString("skin.kmgccc_cassette.show_kmg", comment: ""))]
+        case "miuz.cassette":
+            result += [entry("LED 电平表", keywords: "频谱"), entry(NSLocalizedString("skin.miuz_cassette.show_kmg", comment: ""))]
         case "fullscreen.coverGradientBlur" where surface == .fullscreen:
             result += [entry("右侧填充"), entry("背景压暗强度", keywords: "亮度")]
         default:

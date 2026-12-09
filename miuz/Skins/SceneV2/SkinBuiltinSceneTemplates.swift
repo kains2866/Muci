@@ -13,7 +13,7 @@ enum SkinBuiltinSceneTemplates {
         case "classicLED": ClassicLEDSkin.id
         case "appleStyle": AppleStyleSkin.skinID
         case "rotatingCover": RotatingCoverSkin.id
-        case "cassette": "kmgccc.cassette"
+        case "cassette": "miuz.cassette"
         case "coverGradientBlur": "fullscreen.coverGradientBlur"
         default: nil
         }

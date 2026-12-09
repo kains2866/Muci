@@ -16,7 +16,7 @@ enum SkinComponentContract {
         "visualizer.led": "native.led", "visualizer.waveform": "native.waveform",
     ]
     /// Whole preset layers of the bundled skins, rendered exactly as the skin draws them.
-    static let presetSkinIDs = [ClassicLEDSkin.id, AppleStyleSkin.skinID, RotatingCoverSkin.id, "kmgccc.cassette", "fullscreen.coverGradientBlur"]
+    static let presetSkinIDs = [ClassicLEDSkin.id, AppleStyleSkin.skinID, RotatingCoverSkin.id, "miuz.cassette", "fullscreen.coverGradientBlur"]
     static var presetParts: Set<String> {
         Set(presetSkinIDs.flatMap { id in SkinPresetComponent.Part.allCases.map { "builtin.\(id).\($0.rawValue)" } })
     }

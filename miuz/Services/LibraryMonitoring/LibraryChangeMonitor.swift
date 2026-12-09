@@ -23,7 +23,7 @@ nonisolated struct ManagedLibraryFileEventFilter: Sendable {
 
     func shouldProcess(_ event: LibraryFileEvent) -> Bool {
         let path = URL(fileURLWithPath: event.path).standardizedFileURL.path
-        if ProcessInfo.processInfo.environment["KMGCCC_DEBUG_LIBRARY_MONITOR"] == "1" {
+        if ProcessInfo.processInfo.environment["MIUZ_DEBUG_LIBRARY_MONITOR"] == "1" {
             Log.debug("[LibraryMonitor] event path=\(path) fullScan=\(event.requiresFullScan)", category: .library)
         }
         guard path.hasPrefix(rootPath + "/") else { return false }

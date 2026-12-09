@@ -14,7 +14,7 @@ import SwiftData
 
 nonisolated enum DebugLaunchScenarioPolicy {
     static func allowsScenario(isDebugBuild: Bool, environment: [String: String]) -> Bool {
-        isDebugBuild || environment["KMGCCC_DEBUG_UI_HOOKS"] == "1"
+        isDebugBuild || environment["MIUZ_DEBUG_UI_HOOKS"] == "1"
     }
 }
 
@@ -2332,7 +2332,7 @@ final class AppSessionHost: ObservableObject {
         // A local track switch resolves its artwork palette before publishing,
         // so the new colors and the new document land in the same render pass.
         playbackCoordinator.prepareSwitchAppearance = { presentation in
-            guard ProcessInfo.processInfo.environment["KMGCCC_DEBUG_SKIP_SWITCH_THEME"] != "1" else { return }
+            guard ProcessInfo.processInfo.environment["MIUZ_DEBUG_SKIP_SWITCH_THEME"] != "1" else { return }
             await ThemeStore.shared.updateTheme(for: presentation)
         }
 
@@ -3306,7 +3306,7 @@ private final class MainThreadStallMonitor {
             )
             // The unified-log copy above is private, so a measurement run cannot
             // read it back. Mirror the same stall through the debug hook channel,
-            // which is public and only active with KMGCCC_DEBUG_UI_HOOKS=1.
+            // which is public and only active with MIUZ_DEBUG_UI_HOOKS=1.
             DebugUIHooks.record(String(
                 format: "main-stall delay=%.1fms severity=%@ surface=%@ stack=[%@] recent=[%@]",
                 delayMs,
@@ -3364,32 +3364,32 @@ private struct DebugLaunchScenario {
         guard DebugLaunchScenarioPolicy.allowsScenario(isDebugBuild: isDebugBuild, environment: environment) else {
             return nil
         }
-        let trackID = environment["KMGCCC_DEBUG_PROOF_TRACK_ID"].flatMap(UUID.init(uuidString:))
-        let fullscreenSkinID = environment["KMGCCC_DEBUG_PROOF_FULLSCREEN_SKIN"]?
+        let trackID = environment["MIUZ_DEBUG_PROOF_TRACK_ID"].flatMap(UUID.init(uuidString:))
+        let fullscreenSkinID = environment["MIUZ_DEBUG_PROOF_FULLSCREEN_SKIN"]?
             .trimmingCharacters(in: .whitespaces)
             .nilIfEmpty
-        let showFullscreen = environment["KMGCCC_DEBUG_PROOF_SHOW_FULLSCREEN"].map {
+        let showFullscreen = environment["MIUZ_DEBUG_PROOF_SHOW_FULLSCREEN"].map {
             ["1", "true", "yes", "on"].contains($0.lowercased())
         } ?? false
-        let showEmbeddedFullscreen = environment["KMGCCC_DEBUG_PROOF_SHOW_EMBEDDED_FULLSCREEN"].map {
+        let showEmbeddedFullscreen = environment["MIUZ_DEBUG_PROOF_SHOW_EMBEDDED_FULLSCREEN"].map {
             ["1", "true", "yes", "on"].contains($0.lowercased())
         } ?? false
-        let quitAfterSeconds = environment["KMGCCC_DEBUG_PROOF_QUIT_AFTER_SECONDS"].flatMap {
+        let quitAfterSeconds = environment["MIUZ_DEBUG_PROOF_QUIT_AFTER_SECONDS"].flatMap {
             Double($0)
         }
-        let autoNextInterval = environment["KMGCCC_DEBUG_PROOF_AUTO_NEXT_INTERVAL"].flatMap {
+        let autoNextInterval = environment["MIUZ_DEBUG_PROOF_AUTO_NEXT_INTERVAL"].flatMap {
             Double($0)
         }
-        let autoNextCount = environment["KMGCCC_DEBUG_PROOF_AUTO_NEXT_COUNT"].flatMap {
+        let autoNextCount = environment["MIUZ_DEBUG_PROOF_AUTO_NEXT_COUNT"].flatMap {
             Int($0)
         }
-        let librarySelectionMode = environment["KMGCCC_DEBUG_PROOF_LIBRARY_SELECTION"]
+        let librarySelectionMode = environment["MIUZ_DEBUG_PROOF_LIBRARY_SELECTION"]
             .flatMap { LibrarySelectionMode(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        let forceLyricsVisible = environment["KMGCCC_DEBUG_PROOF_SHOW_LYRICS"].map {
+        let forceLyricsVisible = environment["MIUZ_DEBUG_PROOF_SHOW_LYRICS"].map {
             ["1", "true", "yes", "on"].contains($0.lowercased())
         } ?? (librarySelectionMode != nil)
-        let resizePulseCount = environment["KMGCCC_DEBUG_PROOF_RESIZE_PULSES"].flatMap(Int.init)
-        let resizePulseInterval = environment["KMGCCC_DEBUG_PROOF_RESIZE_INTERVAL"].flatMap(Double.init)
+        let resizePulseCount = environment["MIUZ_DEBUG_PROOF_RESIZE_PULSES"].flatMap(Int.init)
+        let resizePulseInterval = environment["MIUZ_DEBUG_PROOF_RESIZE_INTERVAL"].flatMap(Double.init)
 
         let scenario = DebugLaunchScenario(
             trackID: trackID,

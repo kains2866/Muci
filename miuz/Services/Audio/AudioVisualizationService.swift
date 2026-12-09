@@ -562,10 +562,10 @@ nonisolated final class AudioVisualizationService: @unchecked Sendable {
         }
 
         #if DEBUG
-        // Runtime acceptance probe: KMGCCC_SPECTRUM_DEBUG=1 prints the published
+        // Runtime acceptance probe: MIUZ_SPECTRUM_DEBUG=1 prints the published
         // wave once a second so the tuned chain can be checked against a playing
         // track without Instruments.
-        if ProcessInfo.processInfo.environment["KMGCCC_SPECTRUM_DEBUG"] == "1",
+        if ProcessInfo.processInfo.environment["MIUZ_SPECTRUM_DEBUG"] == "1",
            producedFrameCount % 30 == 0 {
             let levels = outputWave.map { String(format: "%.2f", $0) }.joined(separator: " ")
             var sumSquares: Float = 0
@@ -874,7 +874,7 @@ nonisolated final class DetailedSpectrumProcessor: @unchecked Sendable {
 //  miuz - Legacy 9-band spectrum processor.
 //
 //  Preserved for Debug A/B comparison against the adaptive spectrum.
-//  Activate with KMGCCC_LEGACY_SPECTRUM=1 (DEBUG builds only).
+//  Activate with MIUZ_LEGACY_SPECTRUM=1 (DEBUG builds only).
 //
 
 nonisolated final class LegacySpectrumProcessor: @unchecked Sendable {
@@ -1309,7 +1309,7 @@ nonisolated final class SpectrumProcessor: @unchecked Sendable {
         // unsmoothed so per-band contrast survives.
         static let baseSpatialKernel: [Float] = [0.05, 0.90, 0.05]
 
-        // Diagnostics emitted every N seconds when KMGCCC_DEBUG_SPECTRUM=1
+        // Diagnostics emitted every N seconds when MIUZ_DEBUG_SPECTRUM=1
         static let diagnosticsInterval: TimeInterval = 2.0
     }
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
-if [[ -n "${KMGCCC_BOOTSTRAP_COMMON_LOADED:-}" ]]; then
+if [[ -n "${MIUZ_BOOTSTRAP_COMMON_LOADED:-}" ]]; then
   return 0
 fi
-KMGCCC_BOOTSTRAP_COMMON_LOADED=1
+MIUZ_BOOTSTRAP_COMMON_LOADED=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_ROOT="$ROOT/.build"

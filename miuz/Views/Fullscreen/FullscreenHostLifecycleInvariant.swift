@@ -14,7 +14,7 @@ import Foundation
 ///
 /// Capture the shared counters when the host appears, compare them after teardown, and
 /// report growth. This never blocks playback: it logs, and only traps when
-/// `KMGCCC_FULLSCREEN_INVARIANT_STRICT=1` is set for a deliberate run.
+/// `MIUZ_FULLSCREEN_INVARIANT_STRICT=1` is set for a deliberate run.
 @MainActor
 enum FullscreenHostLifecycleInvariant {
     struct Snapshot: Equatable {
@@ -55,7 +55,7 @@ enum FullscreenHostLifecycleInvariant {
 
         let message = "[FullscreenInvariant] teardown left resources behind context=\(context): \(violations.joined(separator: "; "))"
         Log.error(message, category: .ui)
-        if ProcessInfo.processInfo.environment["KMGCCC_FULLSCREEN_INVARIANT_STRICT"] == "1" {
+        if ProcessInfo.processInfo.environment["MIUZ_FULLSCREEN_INVARIANT_STRICT"] == "1" {
             assertionFailure(message)
         }
     }

@@ -8,7 +8,7 @@
 import SwiftUI
 
 /// Built-in skins with a hand-drawn preview; every other skin draws its package preview.
-let skinDrawnPreviewIDs: Set<String> = ["coverLed", "appleStyle", "rotatingCover", "kmgccc.cassette", "fullscreen.coverGradientBlur"]
+let skinDrawnPreviewIDs: Set<String> = ["coverLed", "appleStyle", "rotatingCover", "miuz.cassette", "fullscreen.coverGradientBlur"]
 
 /// Maps a skin identifier to its minimal vector preview.
 @ViewBuilder
@@ -20,7 +20,7 @@ func skinPreview(for id: String, isSelected: Bool, accentColor: Color) -> some V
         AppleStyleSkinPreview(isSelected: isSelected, accentColor: accentColor)
     case "rotatingCover":
         RotatingSkinPreview(isSelected: isSelected, accentColor: accentColor)
-    case "kmgccc.cassette":
+    case "miuz.cassette":
         CassetteSkinPreview(isSelected: isSelected, accentColor: accentColor)
     case "fullscreen.coverGradientBlur":
         CoverGradientBlurSkinPreview(isSelected: isSelected, accentColor: accentColor)

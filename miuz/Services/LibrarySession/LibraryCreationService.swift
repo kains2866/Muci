@@ -459,7 +459,7 @@ final class LibraryCreationService {
             }
         }
 
-        let staging = parentURL.appendingPathComponent(".kmgccc-player-library-\(UUID().uuidString)", isDirectory: true)
+        let staging = parentURL.appendingPathComponent(".miuz-library-\(UUID().uuidString)", isDirectory: true)
         let manifest = MusicLibraryManifest(displayName: trimmedName, mode: mode)
         var didPublish = false
         do {

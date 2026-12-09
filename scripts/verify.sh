@@ -4,12 +4,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/miuz.xcodeproj"
 SCHEME="miuz"
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kmgccc-verify.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/miuz-verify.XXXXXX")"
 DERIVED_DATA="$WORK_DIR/DerivedData"
 PACKAGE_CACHE="$WORK_DIR/SourcePackages"
 LOG_DIR="$WORK_DIR/logs"
 CURRENT_PID=""
-KEEP_OUTPUT="${KMGCCC_KEEP_VERIFY_OUTPUT:-0}"
+KEEP_OUTPUT="${MIUZ_KEEP_VERIFY_OUTPUT:-0}"
 MELISMAKIT_EXPECTED_SOURCE="${MELISMAKIT_EXPECTED_SOURCE:-auto}"
 
 mkdir -p "$LOG_DIR"
@@ -102,7 +102,7 @@ require_command xcodebuild
 require_command xcrun
 require_command git
 
-APP_PROCESS_NAME="${KMGCCC_APP_PROCESS_NAME:-miuz}"
+APP_PROCESS_NAME="${MIUZ_APP_PROCESS_NAME:-miuz}"
 
 # The XCTest host is the App binary itself, so it carries the App's process name.
 # Another session that clears or launches the App during this run kills that host

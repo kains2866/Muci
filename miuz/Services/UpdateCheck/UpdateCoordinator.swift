@@ -694,7 +694,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
         updater.resetUpdateCycle()
 
         let error = NSError(
-            domain: "KMGUpdateCoordinator",
+            domain: "MIUZUpdateCoordinator",
             code: 1,
             userInfo: [
                 NSLocalizedDescriptionKey: "检查更新超时，请检查网络连接后重试。"
@@ -736,7 +736,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
                 finishUpdateCheckWithFailure(
                     pendingPrimaryError
                         ?? NSError(
-                            domain: "KMGUpdateCoordinator",
+                            domain: "MIUZUpdateCoordinator",
                             code: 2,
                             userInfo: [
                                 NSLocalizedDescriptionKey: "备用更新源暂时不可用，请稍后重试。"
@@ -1084,7 +1084,7 @@ extension UpdateCoordinator: SPUUpdaterDelegate {
     ) throws {
         guard Self.isForkUpdate(updateItem) else {
             throw NSError(
-                domain: "KMGUpdateCoordinator",
+                domain: "MIUZUpdateCoordinator",
                 code: 2,
                 userInfo: [
                     NSLocalizedDescriptionKey: String(localized: "update.unavailable_release")

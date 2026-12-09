@@ -265,7 +265,7 @@ struct SkinSceneFeeds: View {
                           "prefs.miniPlayerAutoHide": .number(effectiveAutoHide),
                           "prefs.lyricsRenderQuality": .text(String(settings.amllLyricsRenderQualityScale)),
                           "prefs.miniPlayerGlass": .text(settings.fullscreenMiniPlayerGlassMaterial == .normal ? "normal" : "clear"),
-                          "prefs.cassetteKmgLook": .boolean(UserDefaults.standard.bool(forKey: "skin.kmgcccCassette.showKmgLook"))]
+                          "prefs.cassetteKmgLook": .boolean(UserDefaults.standard.bool(forKey: "skin.miuzCassette.showKmgLook"))]
         // Preference writes surface through the library refresh trigger.
         let _ = library.refreshTrigger
         let likeState = p.localTrack.map { library.preferenceStats(for: $0.id).manualLikeState } ?? ManualLikeState.none

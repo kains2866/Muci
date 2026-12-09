@@ -2227,7 +2227,7 @@ final class ReferencedSourceReconcilerTests: XCTestCase {
             paths.searchIndexStoreURL.appendingPathExtension("wal"),
             paths.playbackHistoryStoreURL,
             paths.libraryScanManifestURL,
-            root.appendingPathComponent(".kmgccc-library-manifest.json"),
+            root.appendingPathComponent(".miuz-library-manifest.json"),
             paths.settingsRootURL.appendingPathComponent("library-settings.json"),
         ] {
             XCTAssertFalse(filter.shouldProcess(.init(path: url.path, requiresFullScan: false)))

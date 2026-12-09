@@ -473,7 +473,7 @@ struct MiniPlayerProgressSpectrumRow: View {
             count -= 1
         }
         #if DEBUG
-        if ProcessInfo.processInfo.environment["KMGCCC_SPECTRUM_DEBUG"] == "1" {
+        if ProcessInfo.processInfo.environment["MIUZ_SPECTRUM_DEBUG"] == "1" {
             Self.probeCount(count, slot: rowWidth)
         }
         #endif

@@ -514,7 +514,7 @@ private final class BKArtBackgroundLayerView: NSView {
     #if DEBUG
         private static var liveInstanceCount = 0
         private static let lifecycleLoggingEnabled =
-            ProcessInfo.processInfo.environment["KMGCCC_DEBUG_NOWPLAYING_LIFECYCLE"] == "1"
+            ProcessInfo.processInfo.environment["MIUZ_DEBUG_NOWPLAYING_LIFECYCLE"] == "1"
     #endif
 
     weak var backgroundController: BKArtBackgroundController?
@@ -795,7 +795,7 @@ private final class BKArtBackgroundLayerView: NSView {
     private var isVisibilitySuspended = true
 
     private static let fullscreenDiagnosticsEnabled =
-        ProcessInfo.processInfo.environment["KMGCCC_FULLSCREEN_BK_DIAGNOSTICS"] == "1"
+        ProcessInfo.processInfo.environment["MIUZ_FULLSCREEN_BK_DIAGNOSTICS"] == "1"
 
     // Style Selector State
     private var lastStyle: BackgroundStyle?

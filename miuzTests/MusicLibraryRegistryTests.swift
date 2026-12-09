@@ -231,14 +231,14 @@ final class MusicLibraryRegistryTests: XCTestCase {
         )
         XCTAssertGreaterThanOrEqual(descriptorFD, 0)
         defer { _ = Darwin.close(descriptorFD) }
-        XCTAssertEqual(kmgccc_flock(descriptorFD, LOCK_EX | LOCK_NB), 0)
+        XCTAssertEqual(miuz_flock(descriptorFD, LOCK_EX | LOCK_NB), 0)
         do {
             try await store.register(library)
             XCTFail("A held cross-process lock must refuse the commit")
         } catch {
             XCTAssertEqual(error as? MusicLibraryRegistryError, .registryLocked)
         }
-        XCTAssertEqual(kmgccc_flock(descriptorFD, LOCK_UN), 0)
+        XCTAssertEqual(miuz_flock(descriptorFD, LOCK_UN), 0)
         try await store.register(library)
         XCTAssertNotNil(try MusicLibraryRegistryFile.load(from: url).library(id: library.id))
     }

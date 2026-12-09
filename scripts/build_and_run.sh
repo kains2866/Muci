@@ -16,7 +16,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # host is running from it. Override with DERIVED_DATA_PATH when needed.
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$REPO_ROOT/build/DerivedData-run}"
 APP_BUNDLE="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_PRODUCT.app"
-PREBUILT_APP="${KMGCCC_PREBUILT_APP:-}"
+PREBUILT_APP="${MIUZ_PREBUILT_APP:-}"
 if [[ -n "$PREBUILT_APP" ]]; then
     APP_BUNDLE="$PREBUILT_APP"
     [[ -d "$APP_BUNDLE" ]] || { echo "error: packaged App not found: $APP_BUNDLE" >&2; exit 1; }
@@ -24,16 +24,16 @@ fi
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
 # Export log level for the app, defaulting to info
-export KMGCCC_LOG_LEVEL="${KMGCCC_LOG_LEVEL:-info}"
-KMGCCC_DEBUG_PERF="${KMGCCC_DEBUG_PERF:-0}"
+export MIUZ_LOG_LEVEL="${MIUZ_LOG_LEVEL:-info}"
+MIUZ_DEBUG_PERF="${MIUZ_DEBUG_PERF:-0}"
 # Allocation backtraces for memory investigation: "lite" keeps live allocations,
 # "1" records every event and enables malloc_history -highWaterMark.
-MALLOC_STACK_LOGGING="${KMGCCC_MALLOC_STACK_LOGGING:-}"
+MALLOC_STACK_LOGGING="${MIUZ_MALLOC_STACK_LOGGING:-}"
 PROCESS_PREFLIGHT="$SCRIPT_DIR/check-app-process-state.sh"
 DEPENDENCY_PREFLIGHT="$SCRIPT_DIR/check-melismakit-dependency.sh"
 MELISMAKIT_EXPECTED_SOURCE="${MELISMAKIT_EXPECTED_SOURCE:-auto}"
-BUILD_LOG="${KMGCCC_BUILD_LOG:-$REPO_ROOT/build/logs/build_and_run-$(date +%Y%m%d-%H%M%S)-$$.log}"
-RUN_LOCK_DIR="${KMGCCC_RUN_LOCK_DIR:-${TMPDIR:-/tmp}/kmgccc-player-build-and-run.lock}"
+BUILD_LOG="${MIUZ_BUILD_LOG:-$REPO_ROOT/build/logs/build_and_run-$(date +%Y%m%d-%H%M%S)-$$.log}"
+RUN_LOCK_DIR="${MIUZ_RUN_LOCK_DIR:-${TMPDIR:-/tmp}/kmgccc-player-build-and-run.lock}"
 RUN_LOCK_HELD=0
 
 case "$MELISMAKIT_EXPECTED_SOURCE" in
@@ -199,29 +199,29 @@ fi
 
 open_app() {
     local env_args=(
-        --env "KMGCCC_LOG_LEVEL=$KMGCCC_LOG_LEVEL"
-        --env "KMGCCC_DEBUG_PERF=$KMGCCC_DEBUG_PERF"
+        --env "MIUZ_LOG_LEVEL=$MIUZ_LOG_LEVEL"
+        --env "MIUZ_DEBUG_PERF=$MIUZ_DEBUG_PERF"
     )
     if [ -n "$MALLOC_STACK_LOGGING" ]; then
         env_args+=(--env "MallocStackLogging=$MALLOC_STACK_LOGGING")
     fi
     # Darwin-notification UI actions for local memory measurement (DebugUIHooks).
-    if [ -n "${KMGCCC_DEBUG_UI_HOOKS:-}" ]; then
-        env_args+=(--env "KMGCCC_DEBUG_UI_HOOKS=$KMGCCC_DEBUG_UI_HOOKS")
+    if [ -n "${MIUZ_DEBUG_UI_HOOKS:-}" ]; then
+        env_args+=(--env "MIUZ_DEBUG_UI_HOOKS=$MIUZ_DEBUG_UI_HOOKS")
     fi
-    if [ -n "${KMGCCC_CI_MEMORY_LIMIT_MB:-}" ]; then
-        env_args+=(--env "KMGCCC_CI_MEMORY_LIMIT_MB=$KMGCCC_CI_MEMORY_LIMIT_MB")
+    if [ -n "${MIUZ_CI_MEMORY_LIMIT_MB:-}" ]; then
+        env_args+=(--env "MIUZ_CI_MEMORY_LIMIT_MB=$MIUZ_CI_MEMORY_LIMIT_MB")
     fi
-    # Forward every other exported KMGCCC_* variable so measurement scenarios
-    # (KMGCCC_DEBUG_PROOF_*, KMGCCC_DEBUG_MAIN_THREAD_STALL, ...) reach the App
+    # Forward every other exported MIUZ_* variable so measurement scenarios
+    # (MIUZ_DEBUG_PROOF_*, MIUZ_DEBUG_MAIN_THREAD_STALL, ...) reach the App
     # without growing this whitelist one entry per experiment.
     local forwarded
     while IFS= read -r forwarded; do
         case "$forwarded" in
-            KMGCCC_LOG_LEVEL|KMGCCC_DEBUG_PERF|KMGCCC_DEBUG_UI_HOOKS|KMGCCC_CI_MEMORY_LIMIT_MB) continue ;;
+            MIUZ_LOG_LEVEL|MIUZ_DEBUG_PERF|MIUZ_DEBUG_UI_HOOKS|MIUZ_CI_MEMORY_LIMIT_MB) continue ;;
         esac
         env_args+=(--env "${forwarded}=${!forwarded}")
-    done < <(compgen -e | grep '^KMGCCC_' || true)
+    done < <(compgen -e | grep '^MIUZ_' || true)
     if [ "$#" -gt 0 ]; then
         /usr/bin/open -n "${env_args[@]}" "$APP_BUNDLE" --args "$@"
     else

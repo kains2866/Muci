@@ -233,7 +233,7 @@ final class ReferencedNCMConversionTests: XCTestCase {
         XCTAssertEqual(output.result.audioFileURL, existing)
         XCTAssertEqual(try Data(contentsOf: existing), original)
         XCTAssertFalse(FileManager.default.fileExists(atPath: outputDirectory.appendingPathComponent("Converted (1).mp3").path))
-        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: fixture.sourceRoot.path).contains { $0.hasPrefix(".kmgccc-ncm-") })
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: fixture.sourceRoot.path).contains { $0.hasPrefix(".miuz-ncm-") })
     }
 
     func testMarkedExistingOutputIsAdoptedWithoutRunningConverter() async throws {
@@ -323,7 +323,7 @@ final class ReferencedNCMConversionTests: XCTestCase {
             XCTFail("Expected cancellation")
         } catch is CancellationError {}
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.ncmURL.path))
-        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: fixture.sourceRoot.path).contains { $0.hasPrefix(".kmgccc-ncm-") })
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: fixture.sourceRoot.path).contains { $0.hasPrefix(".miuz-ncm-") })
     }
 
     func testConcurrentSameInputHasSingleOutputAndActiveReservationBlocksRetry() async throws {
@@ -652,7 +652,7 @@ final class ReferencedNCMConversionTests: XCTestCase {
                 sourceMemberships: [],
                 sourcePrimaryID: nil,
                 expectedOutputPath: fixture.sourceRoot
-                    .appendingPathComponent(".kmgccc-ncm-\(staleID.uuidString).pending").path,
+                    .appendingPathComponent(".miuz-ncm-\(staleID.uuidString).pending").path,
                 outputIdentity: nil,
                 outputFingerprint: nil,
                 outputLocator: nil,
@@ -668,18 +668,18 @@ final class ReferencedNCMConversionTests: XCTestCase {
             paths: fixture.paths
         )
         let debrisDirectory = fixture.sourceRoot
-            .appendingPathComponent(".kmgccc-ncm-\(staleID.uuidString)", isDirectory: true)
+            .appendingPathComponent(".miuz-ncm-\(staleID.uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: debrisDirectory, withIntermediateDirectories: false)
         try Data("partial".utf8).write(to: debrisDirectory.appendingPathComponent("song.mp3"))
         try Data("placeholder".utf8).write(to: fixture.sourceRoot
-            .appendingPathComponent(".kmgccc-ncm-\(staleID.uuidString).pending"))
+            .appendingPathComponent(".miuz-ncm-\(staleID.uuidString).pending"))
 
         let recoveredIDs = try await fixture.registry.recoverStalePendingReservations()
 
         XCTAssertEqual(recoveredIDs, [staleID])
         XCTAssertTrue(FileManager.default.fileExists(atPath: debrisDirectory.appendingPathComponent("song.mp3").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.sourceRoot
-            .appendingPathComponent(".kmgccc-ncm-\(staleID.uuidString).pending").path))
+            .appendingPathComponent(".miuz-ncm-\(staleID.uuidString).pending").path))
         let output = try await fixture.service.convert(input)
         XCTAssertTrue(FileManager.default.fileExists(atPath: output.result.audioFileURL.path))
         let reloaded = NCMConversionRegistry(paths: fixture.paths)
@@ -704,7 +704,7 @@ final class ReferencedNCMConversionTests: XCTestCase {
             sourceMemberships: [],
             sourcePrimaryID: nil,
             expectedOutputPath: fixture.sourceRoot
-                .appendingPathComponent(".kmgccc-ncm-\(pendingID.uuidString).pending").path,
+                .appendingPathComponent(".miuz-ncm-\(pendingID.uuidString).pending").path,
             outputIdentity: nil,
             outputFingerprint: nil,
             outputLocator: nil,

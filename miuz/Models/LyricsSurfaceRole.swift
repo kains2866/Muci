@@ -78,12 +78,12 @@ enum LyricsSurfaceRole: String, CaseIterable, Sendable {
 
     /// Whether the renderer should keep blur enabled for this role.
     ///
-    /// `KMGCCC_LYRICS_BLUR=0` disables it for A/B measurement. Every blurred
+    /// `MIUZ_LYRICS_BLUR=0` disables it for A/B measurement. Every blurred
     /// row carries a live `CIGaussianBlur` on its Core Animation layer, and
     /// those filters are evaluated by the render server rather than by this
     /// process, so their cost shows up in WindowServer instead of in the app.
     var enableBlur: Bool {
-        if ProcessInfo.processInfo.environment["KMGCCC_LYRICS_BLUR"] == "0" {
+        if ProcessInfo.processInfo.environment["MIUZ_LYRICS_BLUR"] == "0" {
             return false
         }
         switch self {
@@ -96,10 +96,10 @@ enum LyricsSurfaceRole: String, CaseIterable, Sendable {
 
     /// Whether the renderer should bake a settled row's blur into its bitmap.
     ///
-    /// `KMGCCC_LYRICS_BAKE=0` keeps the live `CIGaussianBlur` filter instead,
+    /// `MIUZ_LYRICS_BAKE=0` keeps the live `CIGaussianBlur` filter instead,
     /// for A/B measurement of the two paths side by side.
     var bakeSettledBlur: Bool {
-        if ProcessInfo.processInfo.environment["KMGCCC_LYRICS_BAKE"] == "0" {
+        if ProcessInfo.processInfo.environment["MIUZ_LYRICS_BAKE"] == "0" {
             return false
         }
         // Runtime A/B hook. Comparing the baked and live renderings across two

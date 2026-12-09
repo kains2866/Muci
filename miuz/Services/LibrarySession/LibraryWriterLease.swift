@@ -160,7 +160,7 @@ nonisolated final class LibraryWriterLease: @unchecked Sendable {
         descriptor: Int32,
         lockURL: URL
     ) throws {
-        guard kmgccc_flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+        guard miuz_flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             let code = errno
             if code == EWOULDBLOCK || code == EAGAIN {
                 throw LibraryWriterLeaseError.libraryInUse(lockURL)
@@ -173,7 +173,7 @@ nonisolated final class LibraryWriterLease: @unchecked Sendable {
     }
 
     nonisolated private static func unlock(descriptor: Int32) {
-        _ = kmgccc_flock(descriptor, LOCK_UN)
+        _ = miuz_flock(descriptor, LOCK_UN)
     }
 
     private static func writeDiagnostic(

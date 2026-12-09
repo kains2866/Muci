@@ -38,7 +38,7 @@ DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-${TMPDIR:-/tmp}/kmgccc-player-$CONFIGURA
 PROJECT="$REPO_ROOT/miuz.xcodeproj"
 APP="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/miuz.app"
 DSYM="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/miuz.app.dSYM"
-BUILD_LOG="${KMGCCC_BUILD_LOG:-$REPO_ROOT/build/logs/build_app-$(date +%Y%m%d-%H%M%S)-$$.log}"
+BUILD_LOG="${MIUZ_BUILD_LOG:-$REPO_ROOT/build/logs/build_app-$(date +%Y%m%d-%H%M%S)-$$.log}"
 
 "$SCRIPT_DIR/check-melismakit-dependency.sh" "$MELISMAKIT_DEPENDENCY_FLAG"
 

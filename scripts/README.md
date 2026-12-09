@@ -67,7 +67,7 @@ OUTPUT_DIR=/tmp/kmgccc-player-release \
 ./scripts/verify.sh
 ```
 
-失败日志写入临时目录；设置 `KMGCCC_KEEP_VERIFY_OUTPUT=1` 可保留成功产物。
+失败日志写入临时目录；设置 `MIUZ_KEEP_VERIFY_OUTPUT=1` 可保留成功产物。
 
 ### `check-app-bundle.sh`
 

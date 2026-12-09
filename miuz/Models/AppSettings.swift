@@ -112,7 +112,7 @@ struct FullscreenLyricsTypography: Codable, Equatable {
                     translationFontSize: 25
                 )
             ]
-        case "kmgccc.cassette":
+        case "miuz.cassette":
             return [
                 Self(
                     mainFontNameZh: LyricsFontDefaults.skinChinese,
@@ -1161,7 +1161,7 @@ public final class AppSettings {
 
     /// Now Playing skin identifier
     @ObservationIgnored
-    @AppStorage("nowPlayingSkin") var nowPlayingSkin: String = "kmgccc.cassette"
+    @AppStorage("nowPlayingSkin") var nowPlayingSkin: String = "miuz.cassette"
 
     /// Single source of truth for Now Playing skin.
     var selectedNowPlayingSkinID: String {

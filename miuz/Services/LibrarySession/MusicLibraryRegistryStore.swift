@@ -429,11 +429,11 @@ actor MusicLibraryRegistryStore {
         guard lockInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
             throw MusicLibraryRegistryError.registryLocked
         }
-        guard kmgccc_flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        guard miuz_flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             if errno == EWOULDBLOCK || errno == EAGAIN { throw MusicLibraryRegistryError.registryLocked }
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        defer { _ = kmgccc_flock(fd, LOCK_UN) }
+        defer { _ = miuz_flock(fd, LOCK_UN) }
         func lockPathStillMatchesAcquiredLock() -> Bool {
             var pathInfo = stat()
             return lstat(lockURL.path, &pathInfo) == 0

@@ -21,7 +21,7 @@ enum AutomationAppLauncher {
     static func launch() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = arguments(for: ProcessInfo.processInfo.environment["KMGCCC_PLAYER_APP"])
+        process.arguments = arguments(for: ProcessInfo.processInfo.environment["MIUZ_PLAYER_APP"])
         try process.run()
     }
 }

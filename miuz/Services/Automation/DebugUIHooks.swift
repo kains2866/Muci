@@ -11,7 +11,7 @@ import OSLog
 
 /// Lets a measurement script repeat the navigation, fullscreen and skin actions
 /// that drive memory, without accessibility access. Inactive unless the process
-/// is launched with `KMGCCC_DEBUG_UI_HOOKS=1`. Each action is a Darwin
+/// is launched with `MIUZ_DEBUG_UI_HOOKS=1`. Each action is a Darwin
 /// notification, for example `notifyutil -p com.kains.miuz.debug.route.home`;
 /// it calls the same entry point as the sidebar row, menu command or setting it
 /// stands for, then logs the resulting state in the `ui` category.
@@ -34,7 +34,7 @@ enum DebugUIHooks {
         "playback.play", "playback.pause", "playback.toggle",
         "memory.relief",
     ]
-    private nonisolated static let isEnabled = ProcessInfo.processInfo.environment["KMGCCC_DEBUG_UI_HOOKS"] == "1"
+    private nonisolated static let isEnabled = ProcessInfo.processInfo.environment["MIUZ_DEBUG_UI_HOOKS"] == "1"
     nonisolated static var diagnosticsEnabled: Bool { isEnabled }
     private static weak var appSession: AppSessionHost?
     private static var isInstalled = false

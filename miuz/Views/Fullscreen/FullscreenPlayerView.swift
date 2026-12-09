@@ -158,7 +158,7 @@ struct FullscreenPlayerView: View {
     @AppStorage("skin.classicLED.fullscreen.visualizerMode") private var classicLedFullscreenMode: String = "led"
     @AppStorage("skin.appleStyle.fullscreen.visualizerMode") private var appleStyleFullscreenMode: String = "led"
     @AppStorage("skin.rotatingCover.fullscreen.visualizerMode") private var rotatingCoverLedFullscreenMode: String = "led"
-    @AppStorage("skin.kmgcccCassette.fullscreen.visualizerMode") private var cassetteLedFullscreenMode: String = "off"
+    @AppStorage("skin.miuzCassette.fullscreen.visualizerMode") private var cassetteLedFullscreenMode: String = "off"
 
     let hostContext: HostContext
     let onExitFullscreen: (() -> Void)?

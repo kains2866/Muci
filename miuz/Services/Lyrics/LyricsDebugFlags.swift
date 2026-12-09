@@ -19,12 +19,12 @@ enum LyricsDebugFlags {
 
 /// Opt-in DEBUG traces for the fullscreen player / lyrics surface lifecycle.
 /// These diagnostic timing traces are silent by default. Enable with
-/// KMGCCC_FS_DIAGNOSTICS=1 at launch. In release builds every entry point is
+/// MIUZ_FS_DIAGNOSTICS=1 at launch. In release builds every entry point is
 /// a no-op.
 enum FSDiagnostics {
     #if DEBUG
     nonisolated static var isEnabled: Bool {
-        ProcessInfo.processInfo.environment["KMGCCC_FS_DIAGNOSTICS"] == "1"
+        ProcessInfo.processInfo.environment["MIUZ_FS_DIAGNOSTICS"] == "1"
     }
 
     nonisolated static func emit(

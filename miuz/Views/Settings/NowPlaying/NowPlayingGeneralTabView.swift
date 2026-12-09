@@ -19,8 +19,8 @@ struct NowPlayingGeneralTabView: View {
     @State private var visualizationPreferences = AudioVisualizationPreferences.shared
 
     @AppStorage("skin.classicLED.visualizerMode") private var classicVisualizerMode: String = "off"
-    @AppStorage("skin.kmgcccCassette.visualizerMode") private var cassetteVisualizerMode: String = "off"
-    @AppStorage("skin.kmgcccCassette.showKmgLook") private var cassetteShowKmgLook: Bool = false
+    @AppStorage("skin.miuzCassette.visualizerMode") private var cassetteVisualizerMode: String = "off"
+    @AppStorage("skin.miuzCassette.showKmgLook") private var cassetteShowKmgLook: Bool = false
 
     var body: some View {
         let selectedSkin = SkinRegistry.skin(for: nowPlayingSkin)

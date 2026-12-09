@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_NAME="${KMGCCC_APP_PROCESS_NAME:-miuz}"
+APP_NAME="${MIUZ_APP_PROCESS_NAME:-miuz}"
 TERMINATE_EXISTING=0
 
 usage() {

@@ -79,7 +79,7 @@ nonisolated struct NCMGeneratedOutputMarkerFile: Codable, Sendable {
 /// already serialize imports on the main actor or inside the source scanner;
 /// each write is atomic so a crash cannot leave a half-written marker.
 nonisolated enum NCMGeneratedOutputMarkerStore {
-    static let fileName = ".kmgccc-ncm-conversions.json"
+    static let fileName = ".miuz-ncm-conversions.json"
 
     static func load(
         in outputDirectory: URL,
@@ -389,9 +389,9 @@ actor NCMConversionRegistry {
     ) {
         let sourceParent = URL(fileURLWithPath: record.sourcePath).deletingLastPathComponent()
         let temporaryDirectory = sourceParent
-            .appendingPathComponent(".kmgccc-ncm-\(record.id.uuidString)", isDirectory: true)
+            .appendingPathComponent(".miuz-ncm-\(record.id.uuidString)", isDirectory: true)
         let placeholder = sourceParent
-            .appendingPathComponent(".kmgccc-ncm-\(record.id.uuidString).pending", isDirectory: false)
+            .appendingPathComponent(".miuz-ncm-\(record.id.uuidString).pending", isDirectory: false)
         for path in [temporaryDirectory, placeholder] where fileManager.fileExists(atPath: path.path) {
             Log.warning("[NCMRecovery] retaining interrupted conversion artifact: \(path.path)", category: .import)
         }
@@ -667,10 +667,10 @@ actor NCMConversionRegistry {
         guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
             throw NCMConversionRegistryError.concurrentUpdate
         }
-        guard kmgccc_flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        guard miuz_flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             throw NCMConversionRegistryError.concurrentUpdate
         }
-        defer { _ = kmgccc_flock(fd, LOCK_UN) }
+        defer { _ = miuz_flock(fd, LOCK_UN) }
         let diskBytes = try NCMFileReading.readIfPresent(url)
         guard diskBytes == loadedBytes else {
             journal = nil

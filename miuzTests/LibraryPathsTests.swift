@@ -696,7 +696,7 @@ final class DiskCacheOptimizationTests: XCTestCase {
         XCTAssertEqual(classifier.category(forRelativePath: "Cache/Home/startup-snapshot-v1.json"), .otherCache)
         XCTAssertEqual(classifier.category(forRelativePath: "Cache/Retired/old.bin"), .otherCache)
         XCTAssertEqual(classifier.category(forRelativePath: "Settings/DomainMigrationBackups/x/Tracks/meta.json"), .otherCache)
-        XCTAssertEqual(classifier.category(forRelativePath: ".kmgccc-library-manifest.json"), .otherCache)
+        XCTAssertEqual(classifier.category(forRelativePath: ".miuz-library-manifest.json"), .otherCache)
     }
 
     func testUnregisteredCacheItemsListsOnlyUnknownEntries() throws {

@@ -2564,7 +2564,7 @@ final class LibraryRepairQuarantineTests: XCTestCase {
             sqliteCheckTimeout: 1
         )
         let manifest = MusicLibraryManifest(displayName: "New", mode: .managed)
-        let staging = root.appendingPathComponent(".kmgccc-player-library-\(UUID().uuidString)")
+        let staging = root.appendingPathComponent(".miuz-library-\(UUID().uuidString)")
         try await operatorUnderTest.createStagedLibrary(at: staging, manifest: manifest)
 
         await XCTAssertThrowsErrorAsync(

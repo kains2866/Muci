@@ -10,7 +10,7 @@ set -euo pipefail
 # by VM category, for as long as the session runs. It never launches,
 # activates or terminates the app.
 
-APP_NAME="${KMGCCC_APP_PROCESS_NAME:-miuz}"
+APP_NAME="${MIUZ_APP_PROCESS_NAME:-miuz}"
 LOG_SUBSYSTEM="kmg.myplayer2"
 INTERVAL=15
 STEP_MB=50

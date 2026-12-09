@@ -47,13 +47,13 @@ enum UpdateEnvironmentError: Error, Equatable {
 }
 
 struct UpdateEnvironment: Equatable {
-    static let releaseChannelKey = "KMGUpdateReleaseChannel"
-    static let primaryFeedURLKey = "KMGUpdatePrimaryFeedURL"
-    static let fallbackFeedURLKey = "KMGUpdateFallbackFeedURL"
-    static let testPrimaryFeedURLKey = "KMGTestUpdatePrimaryFeedURL"
-    static let testFallbackFeedURLKey = "KMGTestUpdateFallbackFeedURL"
-    static let testPublicKeyKey = "KMGTestUpdatePublicEDKey"
-    static let productionPublicKeyKey = "KMGProductionUpdatePublicEDKey"
+    static let releaseChannelKey = "MIUZUpdateReleaseChannel"
+    static let primaryFeedURLKey = "MIUZUpdatePrimaryFeedURL"
+    static let fallbackFeedURLKey = "MIUZUpdateFallbackFeedURL"
+    static let testPrimaryFeedURLKey = "MIUZTestUpdatePrimaryFeedURL"
+    static let testFallbackFeedURLKey = "MIUZTestUpdateFallbackFeedURL"
+    static let testPublicKeyKey = "MIUZTestUpdatePublicEDKey"
+    static let productionPublicKeyKey = "MIUZProductionUpdatePublicEDKey"
     static let publicKeyKey = "SUPublicEDKey"
     static let bundleIdentifierKey = "CFBundleIdentifier"
     static let displayNameKey = "CFBundleDisplayName"

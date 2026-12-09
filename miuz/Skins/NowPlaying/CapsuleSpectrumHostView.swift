@@ -519,7 +519,7 @@ final class CapsuleSpectrumHostView: NSView {
     // MARK: Follower integration (display-link driven)
 
     #if DEBUG
-    private let probeEnabled = ProcessInfo.processInfo.environment["KMGCCC_SPECTRUM_DEBUG"] == "1"
+    private let probeEnabled = ProcessInfo.processInfo.environment["MIUZ_SPECTRUM_DEBUG"] == "1"
     private var probeFrames = 0
     private var probeCommits = 0
     private var probeStart: CFTimeInterval = 0

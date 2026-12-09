@@ -139,7 +139,7 @@ struct TrackEditSheet: View {
     }
 
     /// Uptime at struct init; onAppear logs the open-to-first-appear latency
-    /// when KMGCCC_DEBUG_PERF=1.
+    /// when MIUZ_DEBUG_PERF=1.
     private let openedAtUptime = ProcessInfo.processInfo.systemUptime
 
     init(track: Track) {

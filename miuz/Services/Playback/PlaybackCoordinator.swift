@@ -876,7 +876,7 @@ final class PlaybackCoordinator {
             stablePresentation = newPresentation
         }
         // Measurement switch: publishing a time-only change invalidates every
-        // observer of the whole presentation. KMGCCC_DEBUG_FREEZE_PRESENTATION_TIME=1
+        // observer of the whole presentation. MIUZ_DEBUG_FREEZE_PRESENTATION_TIME=1
         // suppresses those writes so an A/B run can measure how much of the
         // frame cost comes from progress ticks rather than content changes.
         let contentChanged = !newPresentation.isEffectivelyEqualIgnoringCurrentTime(to: previousPresentation)

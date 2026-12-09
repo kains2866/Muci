@@ -2169,7 +2169,7 @@ final class ImportEnrichmentService {
     /// Safety net: while patches wait for a flush, periodically verify that
     /// a flush is actually scheduled. Any scheduling hole (cancelled task,
     /// stale flag) is recovered by forcing a flush directly. Also emits
-    /// diagnostics when KMGCCC_ENRICHMENT_DEBUG=1.
+    /// diagnostics when MIUZ_ENRICHMENT_DEBUG=1.
     private var flushWatchdogTask: Task<Void, Never>?
     private var isClosed = false
 
@@ -2281,9 +2281,9 @@ final class ImportEnrichmentService {
 
     /// Direct file logging that bypasses os_log privacy redaction, for
     /// field diagnosis of stuck flush states. Enabled only when
-    /// KMGCCC_ENRICHMENT_DEBUG=1 is present at process launch.
+    /// MIUZ_ENRICHMENT_DEBUG=1 is present at process launch.
     private nonisolated func enrichmentDebugLog(_ message: String) {
-        guard ProcessInfo.processInfo.environment["KMGCCC_ENRICHMENT_DEBUG"] == "1" else { return }
+        guard ProcessInfo.processInfo.environment["MIUZ_ENRICHMENT_DEBUG"] == "1" else { return }
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
         let url = URL(fileURLWithPath: "/tmp/kmgccc_enrichment_debug.log")
         if let handle = try? FileHandle(forWritingTo: url) {
