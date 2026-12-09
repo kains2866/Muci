@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import kmgccc_player
 
@@ -76,6 +77,7 @@ final class TrackRowReuseTests: XCTestCase {
         let cache = FastArtworkMemoryCache.shared
         let trackA = makeRowModel(id: UUID(), title: "A", artworkIdentity: "accent-test-A-\(UUID().uuidString)")
         let trackB = makeRowModel(id: UUID(), title: "B", artworkIdentity: "accent-test-B-\(UUID().uuidString)")
+        let trackC = makeRowModel(id: UUID(), title: "C", artworkIdentity: "accent-test-C-\(UUID().uuidString)")
 
         cache.storeAccent(.systemRed, forKey: trackA.highArtworkCacheKey)
         cache.storeAccent(.systemGreen, forKey: trackB.highArtworkCacheKey)
@@ -89,5 +91,39 @@ final class TrackRowReuseTests: XCTestCase {
             cachedAccent: { cache.accent(forKey: trackB.highArtworkCacheKey)?.color }
         )
         XCTAssertEqual(resolvedB, .systemGreen)
+
+        let resolvedC = TrackRowReuseResolver.resolvedAccent(
+            isRichMode: true,
+            isMissing: false,
+            currentCacheKey: trackC.highArtworkCacheKey,
+            loadedCacheKey: trackA.highArtworkCacheKey,
+            loadedAccent: NSColor.systemRed,
+            cachedAccent: { cache.accent(forKey: trackC.highArtworkCacheKey)?.color }
+        )
+        XCTAssertNil(resolvedC)
+    }
+
+    func testThumbnailArrivalIsAdoptedOnlyWhenStoredIdentityIsStale() {
+        let identity = "thumbnail-test-\(UUID().uuidString)"
+        // Row rendered a placeholder (nothing stored) and its own cover arrives: adopt.
+        XCTAssertTrue(TrackRowView<EmptyView>.shouldAdoptThumbnail(
+            notificationCacheKey: "key-B", currentCacheKey: "key-B",
+            loadedIdentity: nil, currentIdentity: identity
+        ))
+        // Recycled row still holds track A's cover, track B's cover arrives: adopt.
+        XCTAssertTrue(TrackRowView<EmptyView>.shouldAdoptThumbnail(
+            notificationCacheKey: "key-B", currentCacheKey: "key-B",
+            loadedIdentity: "identity-A", currentIdentity: identity
+        ))
+        // The row already shows this identity's cover: ignore (no needless redraw).
+        XCTAssertFalse(TrackRowView<EmptyView>.shouldAdoptThumbnail(
+            notificationCacheKey: "key-B", currentCacheKey: "key-B",
+            loadedIdentity: identity, currentIdentity: identity
+        ))
+        // A notification for a different cache key (e.g. another scale): ignore.
+        XCTAssertFalse(TrackRowView<EmptyView>.shouldAdoptThumbnail(
+            notificationCacheKey: "key-other", currentCacheKey: "key-B",
+            loadedIdentity: nil, currentIdentity: identity
+        ))
     }
 }

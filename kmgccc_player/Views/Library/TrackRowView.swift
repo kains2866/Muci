@@ -399,10 +399,16 @@ struct TrackRowView<MenuContent: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: .artworkThumbnailDidBecomeAvailable)) { notification in
             // A prefetch finished after this row had already mounted. Take the
             // cover now instead of leaving the placeholder until the row is
-            // recycled and mounted again.
-            guard displayedArtworkImage == nil,
-                  let cacheKey = notification.userInfo?[ArtworkThumbnailNotificationKey.cacheKey] as? String,
-                  cacheKey == model.highArtworkCacheKey,
+            // recycled and mounted again. The decision reads stored state, not the
+            // live-resolved display value: the cache already holds the cover at
+            // this point, and only a state write makes the row redraw.
+            guard let cacheKey = notification.userInfo?[ArtworkThumbnailNotificationKey.cacheKey] as? String,
+                  Self.shouldAdoptThumbnail(
+                    notificationCacheKey: cacheKey,
+                    currentCacheKey: model.highArtworkCacheKey,
+                    loadedIdentity: loadedArtworkIdentity,
+                    currentIdentity: model.artworkIdentity
+                  ),
                   let image = FastArtworkMemoryCache.shared.image(forKey: cacheKey)
             else { return }
             artworkImage = image
@@ -467,6 +473,20 @@ struct TrackRowView<MenuContent: View>: View {
             loadedAccent: rowArtworkAccentColor,
             cachedAccent: { FastArtworkMemoryCache.shared.accent(forKey: model.highArtworkCacheKey)?.color }
         )
+    }
+
+    /// Whether a thumbnail-arrival notification for `cacheKey` should install
+    /// `cachedImage` on this row. Decides from stored state: a row that already
+    /// shows this identity's cover ignores the notification, and a row that
+    /// rendered a placeholder for a different identity never adopts a foreign
+    /// cover. The live cache is read by the caller only after this returns true.
+    nonisolated static func shouldAdoptThumbnail(
+        notificationCacheKey: String,
+        currentCacheKey: String,
+        loadedIdentity: String?,
+        currentIdentity: String
+    ) -> Bool {
+        loadedIdentity != currentIdentity && notificationCacheKey == currentCacheKey
     }
 
     private func resetTransientStateForReuse() {
