@@ -379,11 +379,9 @@ struct LDDCSearchSection: View {
                 }
                 .padding(4)
             }
-            .frame(maxHeight: 340)
+            .frame(maxWidth: .infinity, maxHeight: 340)
             .appPopupContentBackground()
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            // The free trailing strip keeps scrolling with the page.
-            .trackInfoInnerScrollArea()
         }
     }
 
@@ -403,9 +401,8 @@ struct LDDCSearchSection: View {
                     .frame(minWidth: 300, idealWidth: 520, maxWidth: .infinity)
                     .clipped()
             }
-            .frame(minHeight: 640)
+            .frame(maxWidth: .infinity, minHeight: 640)
             .clipped()
-            .trackInfoInnerScrollArea()
         }
     }
 

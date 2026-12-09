@@ -108,7 +108,12 @@ struct BatchTrackEditSheet: View {
     init(tracks: [Track], onRequestClose: @escaping () -> Void) {
         self.tracks = tracks
         self.onRequestClose = onRequestClose
-        
+        if let firstTrack = tracks.first {
+            _title = State(initialValue: firstTrack.title)
+            _artist = State(initialValue: firstTrack.artist)
+            _album = State(initialValue: firstTrack.album)
+        }
+
         var snapshots: [BatchEditTrackSnapshot] = []
         var seenIDs = Set<UUID>()
         var duplicateCount = 0
@@ -175,7 +180,7 @@ struct BatchTrackEditSheet: View {
             AppDialogFooter { footerView }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .appPopupSurface()
+        .appPopupAppearance()
         .tint(themeStore.accentColor)
         .accentColor(themeStore.accentColor)
         .onExitCommand(perform: onRequestClose)

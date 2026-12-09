@@ -28,7 +28,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
     var onToolbarTrackingReady: (() -> Void)?
     private var lastMirroredSidebarWidth: CGFloat = -1
     private var lastMirroredLyricsWidth: CGFloat = -1
-    private var sidebarTransitionID: UUID?
+    private var paneTransitions: [ObjectIdentifier: UUID] = [:]
     private var suspendedSidebarVisibilityForEmbeddedFullscreen: Bool?
     private var isEmbeddedFullscreenPaneSuppressionActive = false
     private var isApplyingInitialLayout = false
@@ -162,9 +162,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             appSession.uiState.toggleLyrics()
             return
         }
-        super.toggleInspector(sender)
-        publishHomeLayoutGeometry(windowSize: view.bounds.size)
-        mirrorSplitStateToUIState(reason: "toggleInspector")
+        toggleLyricsVisibility()
     }
 
     var isSidebarVisible: Bool {
@@ -200,15 +198,12 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             }
         }
 
-        let policy = animated
-            ? MotionPolicy.system(accessibilityReduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-            : .disabled
-        let spec = MotionTokens.standard.phaseSpec(for: .layout, duration: 0.28, bounce: 0)
+        let paneID = ObjectIdentifier(sidebarItem)
         let visibilityChanged = visible != isSidebarVisible
-        if visibilityChanged, let motion = policy.resolve(spec) {
-            animateSidebarVisibility(visible, motion: motion, preserveMirroredState: preserveMirroredState)
-        } else if visibilityChanged || (!animated && visible) {
-            sidebarItem.isCollapsed = !visible
+        if visibilityChanged, let motion = paneVisibilityMotion(animated: animated) {
+            animatePaneVisibility(sidebarItem, visible: visible, motion: motion, preserveMirroredState: preserveMirroredState)
+        } else if visibilityChanged || (!animated && (visible || paneTransitions[paneID] != nil)) {
+            settlePaneVisibility(sidebarItem, visible: visible)
             if visible {
                 restoreSidebarWidthFromMirroredState()
             }
@@ -242,24 +237,18 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             }
         }
 
-        guard visible != isLyricsVisible else {
-            if !animated, visible {
+        let paneID = ObjectIdentifier(lyricsItem)
+        let visibilityChanged = visible != isLyricsVisible
+        if visibilityChanged, let motion = paneVisibilityMotion(animated: animated) {
+            animatePaneVisibility(lyricsItem, visible: visible, motion: motion, preserveMirroredState: preserveMirroredState)
+        } else if visibilityChanged || (!animated && (visible || paneTransitions[paneID] != nil)) {
+            settlePaneVisibility(lyricsItem, visible: visible)
+            if visible {
                 restoreLyricsWidthFromMirroredState()
-                forceSynchronousSplitLayout()
             }
-            publishHomeLayoutGeometry(windowSize: view.bounds.size)
-            if !preserveMirroredState {
-                mirrorSplitStateToUIState(reason: "setLyricsVisible")
-            }
-            return
+            forceSynchronousSplitLayout()
+            publishHomeLayoutGeometry(windowSize: view.bounds.size, commitDiscreteImmediately: true)
         }
-
-        applyLyricsVisibility(visible, animated: animated)
-        if !animated, visible {
-            restoreLyricsWidthFromMirroredState()
-        }
-        forceSynchronousSplitLayout()
-        publishHomeLayoutGeometry(windowSize: view.bounds.size)
         if !preserveMirroredState {
             mirrorSplitStateToUIState(reason: "setLyricsVisible")
         }
@@ -312,10 +301,10 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         suspendedSidebarVisibilityForEmbeddedFullscreen = nil
 
         if let sidebarVisible {
-            sidebarItem.isCollapsed = !sidebarVisible
+            settlePaneVisibility(sidebarItem, visible: sidebarVisible)
         }
         if let lyricsVisible {
-            applyLyricsVisibility(lyricsVisible, animated: false)
+            settlePaneVisibility(lyricsItem, visible: lyricsVisible)
         }
 
         forceSynchronousSplitLayout()
@@ -407,7 +396,8 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         windowSize: CGSize? = nil,
         commitDiscreteImmediately: Bool = false
     ) {
-        let commitNow = commitDiscreteImmediately || sidebarTransitionID != nil
+        let commitNow = commitDiscreteImmediately || !paneTransitions.isEmpty
+        let preserveLayoutMode = paneTransitions[ObjectIdentifier(lyricsItem)] != nil
         let mainView = mainItem.viewController.view
         let mainFrame = mainView.convert(mainView.bounds, to: splitView)
         let splitBounds = splitView.bounds
@@ -428,12 +418,13 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             HomeWindowLayoutState.shared.setGeometry(
                 windowSize: windowSize,
                 centerRect: centerRect,
-                commitDiscreteImmediately: commitNow
+                commitDiscreteImmediately: commitNow,
+                preserveLayoutMode: preserveLayoutMode
             )
         } else {
             HomeWindowLayoutState.shared.setCenterRect(centerRect)
             if commitNow {
-                HomeWindowLayoutState.shared.commitDiscreteSnapshotImmediately()
+                HomeWindowLayoutState.shared.commitDiscreteSnapshotImmediately(preserveLayoutMode: preserveLayoutMode)
             }
         }
     }
@@ -474,7 +465,7 @@ final class AppKitMainSplitViewController: NSSplitViewController {
             uiState.lyricsVisible = lyricsVisible
         }
 
-        guard sidebarTransitionID == nil else { return }
+        guard paneTransitions.isEmpty else { return }
         if sidebarVisible {
             let width = sidebarItem.viewController.view.frame.width
             if abs(width - lastMirroredSidebarWidth) > 0.5 {
@@ -492,33 +483,48 @@ final class AppKitMainSplitViewController: NSSplitViewController {
         }
     }
 
-    private func animateSidebarVisibility(_ visible: Bool, motion: MotionSpec, preserveMirroredState: Bool) {
-        let transitionID = UUID()
-        sidebarTransitionID = transitionID
+    private func settlePaneVisibility(_ item: NSSplitViewItem, visible: Bool) {
+        guard paneTransitions.removeValue(forKey: ObjectIdentifier(item)) != nil else {
+            item.isCollapsed = !visible
+            return
+        }
 
-        let animation = motion.coreAnimation()
-        sidebarItem.animations["collapsed"] = animation
-
+        item.animations.removeValue(forKey: "collapsed")
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = animation.duration
-            sidebarItem.animator().isCollapsed = !visible
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.sidebarTransitionID == transitionID else { return }
-                self.sidebarTransitionID = nil
-                self.publishHomeLayoutGeometry(windowSize: self.view.bounds.size, commitDiscreteImmediately: true)
-                if !preserveMirroredState {
-                    self.mirrorSplitStateToUIState(reason: "sidebarTransitionComplete")
-                }
-            }
+            context.duration = 0
+            item.animator().isCollapsed = !visible
         }
     }
 
-    private func applyLyricsVisibility(_ visible: Bool, animated: Bool) {
-        if animated {
-            lyricsItem.animator().isCollapsed = !visible
-        } else {
-            lyricsItem.isCollapsed = !visible
+    private func paneVisibilityMotion(animated: Bool) -> MotionSpec? {
+        guard animated else { return nil }
+        let policy = MotionPolicy.system(accessibilityReduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        let spec = MotionTokens.standard.phaseSpec(for: .layout, duration: 0.28, bounce: 0)
+        return policy.resolve(spec)
+    }
+
+    private func animatePaneVisibility(
+        _ item: NSSplitViewItem, visible: Bool, motion: MotionSpec, preserveMirroredState: Bool
+    ) {
+        let paneID = ObjectIdentifier(item)
+        let transitionID = UUID()
+        paneTransitions[paneID] = transitionID
+
+        let animation = motion.coreAnimation()
+        item.animations["collapsed"] = animation
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animation.duration
+            item.animator().isCollapsed = !visible
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.paneTransitions[paneID] == transitionID else { return }
+                self.paneTransitions.removeValue(forKey: paneID)
+                self.publishHomeLayoutGeometry(windowSize: self.view.bounds.size, commitDiscreteImmediately: true)
+                if !preserveMirroredState {
+                    self.mirrorSplitStateToUIState(reason: "paneTransitionComplete")
+                }
+            }
         }
     }
 
