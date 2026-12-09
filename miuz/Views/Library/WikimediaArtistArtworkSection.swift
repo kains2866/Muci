@@ -96,6 +96,7 @@ struct ArtistArtworkCandidateChooser: View {
         case .catalog(let cover):
             let source = switch cover.source {
             case .appleMusic: "Apple Music"
+            case .coverArtArchive: "Cover Art Archive"
             case .sacad: "SACAD"
             case .netease: "NetEase"
             case .qqmusic: String(localized: "artist_metadata.match.qqmusic", defaultValue: "QQ Music")

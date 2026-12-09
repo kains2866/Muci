@@ -1158,6 +1158,7 @@ final class AutomationArtworkHandler {
 
     private func artworkSourceName(_ source: CoverSource) -> String {
         switch source {
+        case .coverArtArchive: return "cover_art_archive"
         case .sacad: return "sacad"
         case .netease: return "netease"
         case .qqmusic: return "qqmusic"

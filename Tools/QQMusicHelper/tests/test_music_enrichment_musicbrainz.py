@@ -63,5 +63,39 @@ class MusicBrainzTests(unittest.TestCase):
         self.assertEqual(mb._best_release(releases, "Album")["id"], "old")
 
 
+    def test_best_release_prefers_studio_album_over_compilation_when_album_omitted(self):
+        comp = {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "title": "Top Hits 2020",
+            "status": "Official",
+            "date": "2020-01-01",
+            "release-group": {"secondary-types": ["Compilation"]},
+        }
+        studio = {
+            "id": "22222222-2222-4222-8222-222222222222",
+            "title": "Original Album",
+            "status": "Official",
+            "date": "2021-05-01",
+            "release-group": {"secondary-types": []},
+        }
+        chosen = mb._best_release([comp, studio], "")
+        self.assertEqual(chosen["id"], studio["id"])
+
+    def test_performers_extracts_structured_artist_credits(self):
+        recording = {
+            "artist-credit": [
+                {"name": "Jay Chou", "joinphrase": " & ", "artist": {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Jay Chou"}},
+                {"name": "Fei Yu-ching", "joinphrase": "", "artist": {"id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "Fei Yu-ching"}},
+            ]
+        }
+        self.assertEqual(
+            mb._performers(recording),
+            [
+                {"name": "Jay Chou", "artistID": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
+                {"name": "Fei Yu-ching", "artistID": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"},
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

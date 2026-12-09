@@ -129,15 +129,78 @@ nonisolated struct TrackCredit: Codable, Sendable, Equatable, Hashable, Identifi
         }
     }
 
+    /// Known bands and duos whose canonical name contains a collaboration delimiter.
+    private static let indivisibleArtistNames: Set<String> = [
+        "simon & garfunkel",
+        "earth, wind & fire",
+        "k/da",
+        "ac/dc",
+        "above & beyond",
+        "hall & oates",
+        "daryl hall & john oates",
+        "mumford & sons",
+        "guns n' roses",
+        "the mamas & the papas",
+        "crosby, stills & nash",
+        "crosby, stills, nash & young",
+        "todd rundgren & utopia",
+        "sly & the family stone",
+        "tom petty & the heartbreakers",
+        "bob marley & the wailers",
+        "huey lewis & the news",
+        "joan jett & the blackhearts",
+        "nick cave & the bad seeds",
+        "florence + the machine",
+        "chase & status",
+        "calvin harris & disciples",
+    ]
+
+    /// Delimiters recognized for multi-artist collaboration suggestions, ordered
+    /// from most explicit to general.
+    private static let collaborationDelimiterPattern =
+        #"(?i)\s+(?:feat\.?|ft\.?|featuring|with)\s+|\s+[＆&]\s+|\s+/\s+|、|\s+×\s+|\s+x\s+|,\s+|，"#
+
     static func suggestedPerformerNames(from rawArtist: String) -> [String]? {
-        let names = LibraryTextNormalization.collapsedWhitespace(rawArtist)
-            .replacingOccurrences(of: " ＆ ", with: " & ")
-            .components(separatedBy: " & ")
-        guard names.count > 1, names.allSatisfy({ name in
-            !name.hasPrefix("&") && !name.hasSuffix("&") && !name.hasPrefix("＆") && !name.hasSuffix("＆")
-        }),
-              normalizedPerformerNames(names).count == names.count else { return nil }
-        return names
+        let collapsed = LibraryTextNormalization.collapsedWhitespace(rawArtist)
+        guard !collapsed.isEmpty else { return nil }
+        if indivisibleArtistNames.contains(collapsed.lowercased()) {
+            return nil
+        }
+
+        guard let regex = try? NSRegularExpression(pattern: collaborationDelimiterPattern) else {
+            return nil
+        }
+        let nsString = collapsed as NSString
+        let fullRange = NSRange(location: 0, length: nsString.length)
+        let matches = regex.matches(in: collapsed, range: fullRange)
+        guard !matches.isEmpty else { return nil }
+
+        var parts: [String] = []
+        var cursor = 0
+        for match in matches {
+            if match.range.location > cursor {
+                let segment = nsString.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                parts.append(segment)
+            }
+            cursor = match.range.location + match.range.length
+        }
+        if cursor < nsString.length {
+            let tail = nsString.substring(from: cursor).trimmingCharacters(in: .whitespacesAndNewlines)
+            parts.append(tail)
+        }
+
+        let cleaned = parts.filter { !$0.isEmpty }
+        guard cleaned.count > 1,
+              cleaned.allSatisfy({ name in
+                  !name.hasPrefix("&") && !name.hasSuffix("&")
+                      && !name.hasPrefix("＆") && !name.hasSuffix("＆")
+                      && !name.hasPrefix("/") && !name.hasSuffix("/")
+              }),
+              normalizedPerformerNames(cleaned).count == cleaned.count else {
+            return nil
+        }
+        return cleaned
     }
 
     static func applyPerformerEdit(_ names: [String], to track: Track) {
