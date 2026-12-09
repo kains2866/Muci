@@ -135,7 +135,7 @@ struct SettingsTaskOptionToggle: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(themeStore.appForegroundPalette.primaryColor)
             }
-            .toggleStyle(.checkbox)
+            .toggleStyle(.switch)
 
             Text(detail)
                 .font(.system(size: 12))

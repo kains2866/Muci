@@ -2239,7 +2239,6 @@ private struct HeaderArtworkActionButton: View {
                 .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
         }
         .clipShape(Circle())
-        .shadow(color: .black.opacity(0.2), radius: 3, x: 0, y: 1)
         .help(help)
         .transaction { transaction in
             transaction.animation = nil

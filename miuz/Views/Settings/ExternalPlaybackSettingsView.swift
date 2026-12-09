@@ -174,7 +174,7 @@ struct ExternalPlaybackSettingsView: View {
                 clearExternalPlaybackCaches()
             }
         } message: {
-            Text("将清除外部播放自动匹配结果、自动下载封面、自动歌词和相关解析缓存。不会删除手动匹配、手动歌词、播放源规则或本地资料库歌曲。")
+            Text("将清除：外部播放自动匹配结果、自动封面、自动歌词与解析缓存。\n会保留：手动匹配、手动歌词、播放源规则与本地曲库歌曲。")
         }
     }
 
@@ -329,12 +329,6 @@ struct ExternalPlaybackSettingsView: View {
                 .fill(sourceFillColor(source, isDisabledSection: isDisabledSection, isFloating: isFloating))
         )
         .opacity(isDisabledSection ? 0.62 : 1)
-        .shadow(
-            color: isFloating ? GlassStyleTokens.subtleShadowColor : .clear,
-            radius: isFloating ? GlassStyleTokens.subtleShadowRadius : 0,
-            x: 0,
-            y: isFloating ? 2 : 0
-        )
         .contentShape(Capsule())
     }
 

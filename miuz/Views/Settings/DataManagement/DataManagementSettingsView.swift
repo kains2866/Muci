@@ -166,7 +166,7 @@ private struct ResetSettingsView: View {
                 resetAppDataExceptMusicLibrary()
             }
         } message: {
-            Text("会清除应用偏好、界面布局、播放状态和自定义资料库位置设置。不会删除音乐资料库文件，也不会清除资料库内的歌曲、播放列表、艺人、专辑、自定义排序或手动编辑内容。")
+            Text("将清除：应用偏好、界面布局、播放状态与自定义资料库位置。\n会保留：音乐文件、歌曲、播放列表、艺人、专辑与手动编辑内容。")
         }
     }
 

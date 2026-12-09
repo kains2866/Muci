@@ -157,7 +157,7 @@ struct MusicSettingsView: View {
             Button("移除来源", role: .destructive) { removePendingSource() }
             Button("取消", role: .cancel) { pendingSourceRemoval = nil }
         } message: {
-            Text("其中的歌曲将从资料库移除，原文件不会删除。")
+            Text("将移除：资料库中的对应歌曲条目。\n会保留：磁盘上的原始音频文件。")
         }
         .alert("操作失败", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("确定", role: .cancel) { errorMessage = nil }

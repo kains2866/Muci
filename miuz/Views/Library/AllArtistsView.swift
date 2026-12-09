@@ -446,10 +446,6 @@ private struct ArtistListRow: View {
         .motionAnimation(.microInteraction, value: image != nil)
         .frame(width: artworkSize, height: artworkSize)
         .clipShape(Circle())
-        .shadow(
-            color: .black.opacity(colorScheme == .dark ? 0.3 : 0.1),
-            radius: 4, y: 2
-        )
     }
 
     private var textBlock: some View {
