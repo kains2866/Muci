@@ -155,6 +155,20 @@ final class PlaylistPageController {
         let tracks: [Track]
         let isFiltering: Bool
     }
+    private struct CachedQueueOrderKey: Equatable {
+        let selectionIdentity: String
+        let sourceFingerprint: String
+        let sortKey: TrackSortKey
+        let sortOrderComponent: String
+    }
+
+    nonisolated struct CachedQueueOrder: Sendable {
+        let trackIDs: [UUID]
+        let indexMap: [UUID: Int]
+    }
+
+    private var cachedQueueOrderKey: CachedQueueOrderKey?
+    private var cachedQueueOrder: CachedQueueOrder?
     private var registeredTrackList: RegisteredTrackList?
     private(set) var collectionListSelection: LibrarySelection?
     private(set) var collectionVisibleItemIDs: [UUID] = []
@@ -1172,6 +1186,12 @@ final class PlaylistPageController {
             ? "custom:\(libraryVM.trackSortOrder.rawValue):\(libraryVM.customTrackOrderSignatureForCurrentSelection(displayedTrackIDs: displayedTrackIDs))"
             : libraryVM.trackSortOrder.rawValue
 
+        let queueOrderKey = CachedQueueOrderKey(
+            selectionIdentity: selectionIdentity,
+            sourceFingerprint: sourceFingerprint,
+            sortKey: libraryVM.trackSortKey,
+            sortOrderComponent: sortOrderCacheComponent
+        )
         let modelKey = await PlaylistPageModelCacheService.shared.cacheKey(
             selectionIdentity: selectionIdentity,
             sourceFingerprint: sourceFingerprint,
@@ -1195,6 +1215,11 @@ final class PlaylistPageController {
            )
         {
             guard activeLoadToken == token, !Task.isCancelled else { return }
+            cachedQueueOrderKey = queueOrderKey
+            cachedQueueOrder = CachedQueueOrder(
+                trackIDs: cachedPage.queueTracks.map(\.id),
+                indexMap: cachedPage.queueIndexMap
+            )
             applyPageModel(cachedPage, restoreScroll: restoreScroll)
             PlaylistPerfDiagnostics.markListRebuild(
                 reason: "\(reason)-cache-hit",
@@ -1232,19 +1257,31 @@ final class PlaylistPageController {
                 libraryVM: libraryVM
             )
             : [:]
-        let pageTrackSources = displayedTracks.map(PageTrackSource.init(track:))
+        let reusableQueueOrder = (cachedQueueOrderKey == queueOrderKey) ? cachedQueueOrder : nil
+        let displayedTotalDuration = displayedTracks.reduce(0) { $0 + $1.duration }
+        let pageTrackSources = isSearching
+            ? displayedTracks.compactMap { searchHits[$0.id] != nil ? PageTrackSource(track: $0) : nil }
+            : displayedTracks.map(PageTrackSource.init(track:))
 
         let buildResult = await Self.buildPageResult(
             displayedTracks: pageTrackSources,
+            totalDisplayedTrackCount: displayedTracks.count,
+            displayedTotalDuration: displayedTotalDuration,
             entries: sortableEntries,
             searchText: trimmedSearch,
             searchHits: searchHits,
             sortKey: libraryVM.trackSortKey,
             sortOrder: libraryVM.trackSortOrder,
-            customOrderIDs: customOrderIDs
+            customOrderIDs: customOrderIDs,
+            cachedQueueOrder: reusableQueueOrder
         )
 
         guard !Task.isCancelled, activeLoadToken == token else { return }
+        cachedQueueOrderKey = queueOrderKey
+        cachedQueueOrder = CachedQueueOrder(
+            trackIDs: buildResult.queueTrackIDs,
+            indexMap: buildResult.queueIndexMap
+        )
 
         let queueTracks = buildResult.queueTrackIDs.compactMap { displayedTrackByID[$0] }
         let rows: [PlaylistPageRowModel] = buildResult.rowRecords.compactMap { record -> PlaylistPageRowModel? in
@@ -2340,12 +2377,15 @@ final class PlaylistPageController {
 
     private static func buildPageResult(
         displayedTracks: [PageTrackSource],
+        totalDisplayedTrackCount: Int,
+        displayedTotalDuration: Double,
         entries: [SortableTrackEntry],
         searchText: String,
         searchHits: [UUID: LibrarySearchHit],
         sortKey: TrackSortKey,
         sortOrder: TrackSortOrder,
-        customOrderIDs: [UUID]?
+        customOrderIDs: [UUID]?,
+        cachedQueueOrder: CachedQueueOrder?
     ) async -> BuildResult {
         await Task.detached(priority: .userInitiated) {
             let filteredEntries: [SortableTrackEntry]
@@ -2357,13 +2397,20 @@ final class PlaylistPageController {
                 }
             }
 
-            let sourceIndex = Dictionary(uniqueKeysWithValues: entries.enumerated().map {
-                ($0.element.id, $0.offset)
-            })
-            let customRank = customOrderIDs.map { orderIDs in
-                Dictionary(uniqueKeysWithValues: orderIDs.enumerated().map {
-                    ($0.element, $0.offset)
+            let sourceIndex: [UUID: Int]
+            let customRank: [UUID: Int]?
+            if sortKey == .custom {
+                sourceIndex = Dictionary(uniqueKeysWithValues: entries.enumerated().map {
+                    ($0.element.id, $0.offset)
                 })
+                customRank = customOrderIDs.map { orderIDs in
+                    Dictionary(uniqueKeysWithValues: orderIDs.enumerated().map {
+                        ($0.element, $0.offset)
+                    })
+                }
+            } else {
+                sourceIndex = [:]
+                customRank = nil
             }
             let customComparator: (SortableTrackEntry, SortableTrackEntry) -> Bool = { lhs, rhs in
                 guard let customRank else {
@@ -2387,7 +2434,7 @@ final class PlaylistPageController {
                 if lhsSource != rhsSource {
                     return lhsSource < rhsSource
                 }
-                return lhs.id.uuidString < rhs.id.uuidString
+                return LibraryViewModel.compareUUIDAscending(lhs.id, rhs.id)
             }
 
             let sortedFiltered = filteredEntries.sorted { lhs, rhs in
@@ -2402,14 +2449,29 @@ final class PlaylistPageController {
                 }
                 return compareSortableTracks(lhs, rhs, sortKey: sortKey, sortOrder: sortOrder)
             }
-            let queueEntries = searchText.isEmpty
-                ? sortedFiltered
-                : entries.sorted {
+
+            let queueTrackIDs: [UUID]
+            let queueIndexMap: [UUID: Int]
+            if searchText.isEmpty {
+                queueTrackIDs = sortedFiltered.map(\.id)
+                queueIndexMap = Dictionary(uniqueKeysWithValues: queueTrackIDs.enumerated().map {
+                    ($0.element, $0.offset)
+                })
+            } else if let cachedQueueOrder, cachedQueueOrder.trackIDs.count == entries.count {
+                queueTrackIDs = cachedQueueOrder.trackIDs
+                queueIndexMap = cachedQueueOrder.indexMap
+            } else {
+                let queueEntries = entries.sorted {
                     if sortKey == .custom {
                         return customComparator($0, $1)
                     }
                     return compareSortableTracks($0, $1, sortKey: sortKey, sortOrder: sortOrder)
                 }
+                queueTrackIDs = queueEntries.map(\.id)
+                queueIndexMap = Dictionary(uniqueKeysWithValues: queueTrackIDs.enumerated().map {
+                    ($0.element, $0.offset)
+                })
+            }
 
             let displayedTrackByID = Dictionary(uniqueKeysWithValues: displayedTracks.map { ($0.id, $0) })
             let rowRecords = sortedFiltered.compactMap { entry -> PlaylistPageRowRecord? in
@@ -2417,17 +2479,11 @@ final class PlaylistPageController {
                 return makeRowRecord(for: track, searchHit: searchHits[track.id])
             }
 
-            let queueTrackIDs = queueEntries.map(\.id)
-            let queueIndexMap = Dictionary(uniqueKeysWithValues: queueTrackIDs.enumerated().map {
-                ($0.element, $0.offset)
-            })
-            let displayedTotalDuration = displayedTracks.reduce(0) { $0 + $1.duration }
-
             return BuildResult(
                 rowRecords: rowRecords,
                 queueTrackIDs: queueTrackIDs,
                 queueIndexMap: queueIndexMap,
-                displayedTrackCount: displayedTracks.count,
+                displayedTrackCount: totalDisplayedTrackCount,
                 filteredTrackCount: filteredEntries.count,
                 displayedTotalDuration: displayedTotalDuration
             )
@@ -2502,9 +2558,9 @@ final class PlaylistPageController {
                 rhs.playlistItemAddedAt ?? rhs.importedAt ?? rhs.addedAt
             )
         case .title:
-            result = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+            result = lhs.title == rhs.title ? .orderedSame : lhs.title.localizedCaseInsensitiveCompare(rhs.title)
         case .artist:
-            result = lhs.artist.localizedCaseInsensitiveCompare(rhs.artist)
+            result = lhs.artist == rhs.artist ? .orderedSame : lhs.artist.localizedCaseInsensitiveCompare(rhs.artist)
         case .duration:
             result = compareDoubles(lhs.duration, rhs.duration)
         case .playCount:
@@ -2516,11 +2572,13 @@ final class PlaylistPageController {
         }
 
         if result == .orderedSame {
-            let titleResult = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
-            if titleResult != .orderedSame {
-                return titleResult == .orderedAscending
+            if lhs.title != rhs.title {
+                let titleResult = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+                if titleResult != .orderedSame {
+                    return titleResult == .orderedAscending
+                }
             }
-            return lhs.id.uuidString < rhs.id.uuidString
+            return LibraryViewModel.compareUUIDAscending(lhs.id, rhs.id)
         }
 
         return sortOrder == .ascending

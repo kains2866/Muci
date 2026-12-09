@@ -1169,9 +1169,101 @@ final class LibraryViewModel {
     }
 
     /// Sort tracks for playlist display.
+    /// Pre-fetches sort keys in O(N) to avoid O(N log N) dictionary/service
+    /// lookups and UUID string allocations inside the comparator.
     func sortedTracks(_ tracks: [Track]) -> [Track] {
-        guard trackSortKey != .custom else { return tracks }
-        return tracks.sorted { sortTrack($0, $1) }
+        guard trackSortKey != .custom, tracks.count > 1 else { return tracks }
+
+        let sortKey = trackSortKey
+        let ascending = trackSortOrder == .ascending
+        let playlistAddedAt: [UUID: Date]? = {
+            guard sortKey == .addedAt, let playlistID = selectedPlaylistId else { return nil }
+            return playlistItemAddedAtMap[playlistID]
+        }()
+
+        switch sortKey {
+        case .importedAt:
+            let keyed = tracks.enumerated().map { (index: $0.offset, key: $0.element.importedAt ?? $0.element.addedAt) }
+            return keyed.sorted { lhs, rhs in
+                if lhs.key != rhs.key { return ascending ? lhs.key < rhs.key : lhs.key > rhs.key }
+                return Self.compareTrackTieBreaker(tracks[lhs.index], tracks[rhs.index])
+            }.map { tracks[$0.index] }
+
+        case .addedAt:
+            let keyed = tracks.enumerated().map { (index: $0.offset, key: playlistAddedAt?[$0.element.id] ?? ($0.element.importedAt ?? $0.element.addedAt)) }
+            let usePlaylistFallback = selectedPlaylistId != nil
+            let finalKeyed = usePlaylistFallback
+                ? keyed
+                : tracks.enumerated().map { (index: $0.offset, key: $0.element.addedAt) }
+            return finalKeyed.sorted { lhs, rhs in
+                if lhs.key != rhs.key { return ascending ? lhs.key < rhs.key : lhs.key > rhs.key }
+                return Self.compareTrackTieBreaker(tracks[lhs.index], tracks[rhs.index])
+            }.map { tracks[$0.index] }
+
+        case .duration:
+            let keyed = tracks.enumerated().map { (index: $0.offset, key: $0.element.duration) }
+            return keyed.sorted { lhs, rhs in
+                if lhs.key != rhs.key { return ascending ? lhs.key < rhs.key : lhs.key > rhs.key }
+                return Self.compareTrackTieBreaker(tracks[lhs.index], tracks[rhs.index])
+            }.map { tracks[$0.index] }
+
+        case .playCount:
+            let keyed = tracks.enumerated().map { (index: $0.offset, key: preferenceStatsService.getStats(for: $0.element.id).playCount) }
+            return keyed.sorted { lhs, rhs in
+                if lhs.key != rhs.key { return ascending ? lhs.key < rhs.key : lhs.key > rhs.key }
+                return Self.compareTrackTieBreaker(tracks[lhs.index], tracks[rhs.index])
+            }.map { tracks[$0.index] }
+
+        case .preference:
+            let keyed = tracks.enumerated().map { (index: $0.offset, key: preferenceStatsService.getPreferenceScore(for: $0.element.id)) }
+            return keyed.sorted { lhs, rhs in
+                if lhs.key != rhs.key { return ascending ? lhs.key < rhs.key : lhs.key > rhs.key }
+                return Self.compareTrackTieBreaker(tracks[lhs.index], tracks[rhs.index])
+            }.map { tracks[$0.index] }
+
+        case .title:
+            return tracks.sorted { lhs, rhs in
+                let result: ComparisonResult = lhs.title == rhs.title
+                    ? .orderedSame
+                    : lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+                if result == .orderedSame {
+                    return Self.compareUUIDAscending(lhs.id, rhs.id)
+                }
+                return ascending ? result == .orderedAscending : result == .orderedDescending
+            }
+
+        case .artist:
+            return tracks.sorted { lhs, rhs in
+                let result: ComparisonResult = lhs.artist == rhs.artist
+                    ? .orderedSame
+                    : lhs.artist.localizedCaseInsensitiveCompare(rhs.artist)
+                if result == .orderedSame {
+                    return Self.compareTrackTieBreaker(lhs, rhs)
+                }
+                return ascending ? result == .orderedAscending : result == .orderedDescending
+            }
+
+        case .custom:
+            return tracks
+        }
+    }
+
+    private nonisolated static func compareTrackTieBreaker(_ lhs: Track, _ rhs: Track) -> Bool {
+        if lhs.title != rhs.title {
+            let titleResult = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+            if titleResult != .orderedSame {
+                return titleResult == .orderedAscending
+            }
+        }
+        return compareUUIDAscending(lhs.id, rhs.id)
+    }
+
+    nonisolated static func compareUUIDAscending(_ lhs: UUID, _ rhs: UUID) -> Bool {
+        withUnsafeBytes(of: lhs.uuid) { lhsBytes in
+            withUnsafeBytes(of: rhs.uuid) { rhsBytes in
+                memcmp(lhsBytes.baseAddress!, rhsBytes.baseAddress!, 16) < 0
+            }
+        }
     }
 
     /// Album members in the order the album page shows them, including the
@@ -5053,62 +5145,6 @@ final class LibraryViewModel {
             break
         }
         return lhs.id.uuidString < rhs.id.uuidString
-    }
-
-    private func sortTrack(_ lhs: Track, _ rhs: Track) -> Bool {
-        let result: ComparisonResult
-
-        switch trackSortKey {
-        case .importedAt:
-            result = compareDates(
-                lhs.importedAt ?? lhs.addedAt,
-                rhs.importedAt ?? rhs.addedAt
-            )
-        case .addedAt:
-            if let playlistID = selectedPlaylistId {
-                let left =
-                    playlistItemAddedAtMap[playlistID]?[lhs.id]
-                    ?? lhs.importedAt
-                    ?? lhs.addedAt
-                let right =
-                    playlistItemAddedAtMap[playlistID]?[rhs.id]
-                    ?? rhs.importedAt
-                    ?? rhs.addedAt
-                result = compareDates(left, right)
-            } else {
-                result = compareDates(lhs.addedAt, rhs.addedAt)
-            }
-        case .title:
-            result = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
-        case .artist:
-            result = lhs.artist.localizedCaseInsensitiveCompare(rhs.artist)
-        case .duration:
-            result = compareDoubles(lhs.duration, rhs.duration)
-        case .playCount:
-            result = compareInts(
-                preferenceStatsService.getStats(for: lhs.id).playCount,
-                preferenceStatsService.getStats(for: rhs.id).playCount
-            )
-        case .preference:
-            result = compareDoubles(
-                preferenceStatsService.getPreferenceScore(for: lhs.id),
-                preferenceStatsService.getPreferenceScore(for: rhs.id)
-            )
-        case .custom:
-            return false
-        }
-
-        if result == .orderedSame {
-            let titleResult = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
-            if titleResult != .orderedSame {
-                return titleResult == .orderedAscending
-            }
-            return lhs.id.uuidString < rhs.id.uuidString
-        }
-
-        return trackSortOrder == .ascending
-            ? result == .orderedAscending
-            : result == .orderedDescending
     }
 
     private func compareDates(_ lhs: Date, _ rhs: Date) -> ComparisonResult {
