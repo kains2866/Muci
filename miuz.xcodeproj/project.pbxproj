@@ -82,6 +82,7 @@
 		C34000000000000000000001 /* miuzTests/AlbumTrackOrderResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34000000000000000000011 /* miuzTests/AlbumTrackOrderResolverTests.swift */; };
 		C36000000000000000000001 /* miuzTests/TrackRowReuseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36000000000000000000011 /* miuzTests/TrackRowReuseTests.swift */; };
 		C37000000000000000000001 /* miuzTests/SpectrumFramesBinaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37000000000000000000011 /* miuzTests/SpectrumFramesBinaryTests.swift */; };
+		C38000000000000000000001 /* miuzTests/ColorSystemSelfCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C38000000000000000000011 /* miuzTests/ColorSystemSelfCheckTests.swift */; };
 		C3A000000000000000000201 /* LocalLyricsFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A000000000000000000202 /* LocalLyricsFormatTests.swift */; };
 		C3F000000000000000000001 /* PlaybackOutputGainControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F000000000000000000101 /* PlaybackOutputGainControllerTests.swift */; };
 		C3F000000000000000000002 /* AudioProcessingGlobalsControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F000000000000000000102 /* AudioProcessingGlobalsControllerTests.swift */; };
@@ -220,6 +221,7 @@
 		C34000000000000000000011 /* miuzTests/AlbumTrackOrderResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = miuzTests/AlbumTrackOrderResolverTests.swift; sourceTree = "<group>"; };
 		C36000000000000000000011 /* miuzTests/TrackRowReuseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = miuzTests/TrackRowReuseTests.swift; sourceTree = "<group>"; };
 		C37000000000000000000011 /* miuzTests/SpectrumFramesBinaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = miuzTests/SpectrumFramesBinaryTests.swift; sourceTree = "<group>"; };
+		C38000000000000000000011 /* miuzTests/ColorSystemSelfCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = miuzTests/ColorSystemSelfCheckTests.swift; sourceTree = "<group>"; };
 		C3A000000000000000000202 /* LocalLyricsFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalLyricsFormatTests.swift; path = miuzTests/LocalLyricsFormatTests.swift; sourceTree = "<group>"; };
 		C3F000000000000000000101 /* PlaybackOutputGainControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PlaybackOutputGainControllerTests.swift; path = miuzTests/PlaybackOutputGainControllerTests.swift; sourceTree = "<group>"; };
 		C3F000000000000000000102 /* AudioProcessingGlobalsControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioProcessingGlobalsControllerTests.swift; path = miuzTests/AudioProcessingGlobalsControllerTests.swift; sourceTree = "<group>"; };
@@ -492,6 +494,7 @@
 				C34000000000000000000011 /* miuzTests/AlbumTrackOrderResolverTests.swift */,
 				C36000000000000000000011 /* miuzTests/TrackRowReuseTests.swift */,
 				C37000000000000000000011 /* miuzTests/SpectrumFramesBinaryTests.swift */,
+				C38000000000000000000011 /* miuzTests/ColorSystemSelfCheckTests.swift */,
 				AA1100000000000000000011 /* miuzTests/AudioProgramSupportTests.swift */,
 				DA0000000000000000000011 /* miuzTests/PromptSystemTests.swift */,
 				E13300000000000000000011 /* miuzTests/PlaylistArtworkRecolorTests.swift */,
@@ -903,6 +906,7 @@
 				C34000000000000000000001 /* miuzTests/AlbumTrackOrderResolverTests.swift in Sources */,
 				C36000000000000000000001 /* miuzTests/TrackRowReuseTests.swift in Sources */,
 				C37000000000000000000001 /* miuzTests/SpectrumFramesBinaryTests.swift in Sources */,
+				C38000000000000000000001 /* miuzTests/ColorSystemSelfCheckTests.swift in Sources */,
 				AA1100000000000000000012 /* miuzTests/AudioProgramSupportTests.swift in Sources */,
 				DA0000000000000000000001 /* miuzTests/PromptSystemTests.swift in Sources */,
 				E13300000000000000000001 /* miuzTests/PlaylistArtworkRecolorTests.swift in Sources */,

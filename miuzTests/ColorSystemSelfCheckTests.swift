@@ -32,9 +32,11 @@
 import AppKit
 import Foundation
 import SwiftUI
+import XCTest
+@testable import miuz
 
 #if DEBUG
-nonisolated enum ColorSystemSelfCheck {
+@MainActor enum ColorSystemSelfCheck {
 
     static let envVarName = "COLOR_SYSTEM_SELF_CHECK"
 
@@ -5280,6 +5282,23 @@ nonisolated enum ColorSystemSelfCheck {
 
     private static func format(_ value: Float) -> String {
         format(CGFloat(value))
+    }
+}
+
+@MainActor
+final class ColorSystemSelfCheckTests: XCTestCase {
+    func testAllColorSystemInvariantsPass() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["MIUZ_RUN_COLOR_SELF_CHECK"] == "1"
+                || ProcessInfo.processInfo.environment[ColorSystemSelfCheck.envVarName] == "1",
+            "Opt-in color self-check harness; set MIUZ_RUN_COLOR_SELF_CHECK=1 to execute."
+        )
+        let report = ColorSystemSelfCheck.runAll()
+        let failures = report.lines.filter { $0.hasPrefix("[FAIL]") }
+        XCTAssertTrue(
+            report.allPassed,
+            "ColorSystemSelfCheck reported \(failures.count) failure(s):\n" + failures.joined(separator: "\n")
+        )
     }
 }
 #endif
