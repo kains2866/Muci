@@ -623,7 +623,7 @@ thread_local std::string lastError;
 } // namespace
 extern "C" {
 __attribute__((visibility("default"))) void *
-kmg_audio_open(const char *path, int area, int track) {
+miuz_audio_open(const char *path, int area, int track) {
   try {
     auto decoder = std::make_unique<Decoder>();
     decoder->open(path, area, track);
@@ -634,11 +634,11 @@ kmg_audio_open(const char *path, int area, int track) {
   }
 }
 __attribute__((visibility("default"))) const char *
-kmg_audio_info(void *handle) {
+miuz_audio_info(void *handle) {
   return static_cast<Decoder *>(handle)->json.c_str();
 }
 __attribute__((visibility("default"))) int
-kmg_audio_read(void *handle, float *output, int frames) {
+miuz_audio_read(void *handle, float *output, int frames) {
   try {
     return static_cast<Decoder *>(handle)->read(output, frames);
   } catch (const std::exception &e) {
@@ -646,7 +646,7 @@ kmg_audio_read(void *handle, float *output, int frames) {
     return -1;
   }
 }
-__attribute__((visibility("default"))) int kmg_audio_seek(void *handle,
+__attribute__((visibility("default"))) int miuz_audio_seek(void *handle,
                                                           int64_t position) {
   try {
     static_cast<Decoder *>(handle)->seek(position);
@@ -656,10 +656,10 @@ __attribute__((visibility("default"))) int kmg_audio_seek(void *handle,
     return -1;
   }
 }
-__attribute__((visibility("default"))) const char *kmg_audio_error() {
+__attribute__((visibility("default"))) const char *miuz_audio_error() {
   return lastError.c_str();
 }
-__attribute__((visibility("default"))) void kmg_audio_close(void *handle) {
+__attribute__((visibility("default"))) void miuz_audio_close(void *handle) {
   delete static_cast<Decoder *>(handle);
 }
 }

@@ -103,7 +103,7 @@ for forbidden_directory in Tests ColorGoldenMaster; do
 done
 
 if [[ -d "$RESOURCES/AudioCodecs" ]]; then
-  require_file "$RESOURCES/AudioCodecs/libkmg_audio.dylib" "Audio codecs bridge library"
+  require_file "$RESOURCES/AudioCodecs/libmiuz_audio.dylib" "Audio codecs bridge library"
   if /usr/bin/find -E "$RESOURCES/AudioCodecs" -maxdepth 1 -type f \
       -regex '.*/lib(avcodec|avformat|avutil|swresample)\.[0-9]+\.[0-9]+\.[0-9]+\.dylib' \
       -print -quit | /usr/bin/grep -q .; then

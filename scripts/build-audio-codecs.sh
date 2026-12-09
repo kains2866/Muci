@@ -23,12 +23,12 @@ STAMP="$( {
 } | shasum -a 256 | cut -d ' ' -f1)"
 
 if [[ "${1:-}" == --check ]]; then
-  [[ -f "$PRODUCT/.stamp" && "$(cat "$PRODUCT/.stamp")" == "$STAMP" && -f "$PRODUCT/libkmg_audio.dylib" ]]
+  [[ -f "$PRODUCT/.stamp" && "$(cat "$PRODUCT/.stamp")" == "$STAMP" && -f "$PRODUCT/libmiuz_audio.dylib" ]]
   exit
 fi
 
 if [[ "${1:-}" == --prune-sources ]]; then
-  [[ -f "$PRODUCT/.stamp" && -f "$PRODUCT/libkmg_audio.dylib" ]] || {
+  [[ -f "$PRODUCT/.stamp" && -f "$PRODUCT/libmiuz_audio.dylib" ]] || {
     echo 'error: build audio codecs before pruning sources' >&2
     exit 1
   }
@@ -107,10 +107,10 @@ if [[ ! -f "$PRODUCT/.stamp" || "$(cat "$PRODUCT/.stamp")" != "$STAMP" ]]; then
     cmake -S "$ROOT/Dependencies/AudioCodecs" -B "$ARCH_WORK/bridge" \
       -DDSD_SOURCE="$SOURCE/dsd-nexus" -DWAVPACK_SOURCE="$SOURCE/WavPack" -DFFMPEG_PREFIX="$PREFIX" \
       -DCMAKE_OSX_ARCHITECTURES="$ARCHITECTURE" -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
-    cmake --build "$ARCH_WORK/bridge" --target kmg_audio --parallel
+    cmake --build "$ARCH_WORK/bridge" --target miuz_audio --parallel
     ARCH_PRODUCT="$STAGING/$ARCHITECTURE"
     mkdir -p "$ARCH_PRODUCT"
-    cp "$ARCH_WORK/bridge/libkmg_audio.dylib" "$ARCH_PRODUCT/"
+    cp "$ARCH_WORK/bridge/libmiuz_audio.dylib" "$ARCH_PRODUCT/"
     for LIBRARY in avformat avcodec avutil swresample; do
       MAJOR_LIB="$(/usr/bin/find -E "$PREFIX/lib" -maxdepth 1 \( -type f -o -type l \) \
         -regex ".*/lib${LIBRARY}\.[0-9]+\.dylib" | /usr/bin/head -n 1)"

@@ -74,19 +74,19 @@ nonisolated final class AudioCodecRuntime: @unchecked Sendable {
     private let library: UnsafeMutableRawPointer
 
     private init() throws {
-        guard let url = Bundle.main.resourceURL?.appendingPathComponent("AudioCodecs/libkmg_audio.dylib"),
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("AudioCodecs/libmiuz_audio.dylib"),
               let library = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else { throw AudioDecodingError.unavailable }
         func symbol<T>(_ name: String, as type: T.Type) throws -> T {
             guard let pointer = dlsym(library, name) else { throw AudioDecodingError.unavailable }
             return unsafeBitCast(pointer, to: type)
         }
         do {
-            open = try symbol("kmg_audio_open", as: Open.self)
-            info = try symbol("kmg_audio_info", as: Info.self)
-            read = try symbol("kmg_audio_read", as: Read.self)
-            seek = try symbol("kmg_audio_seek", as: Seek.self)
-            close = try symbol("kmg_audio_close", as: Close.self)
-            failure = try symbol("kmg_audio_error", as: Failure.self)
+            open = try symbol("miuz_audio_open", as: Open.self)
+            info = try symbol("miuz_audio_info", as: Info.self)
+            read = try symbol("miuz_audio_read", as: Read.self)
+            seek = try symbol("miuz_audio_seek", as: Seek.self)
+            close = try symbol("miuz_audio_close", as: Close.self)
+            failure = try symbol("miuz_audio_error", as: Failure.self)
             self.library = library
         } catch {
             dlclose(library)
