@@ -69,8 +69,10 @@ final class SkinPackageStore {
 
     init(catalog: SkinCatalog, root: URL? = nil) {
         self.catalog = catalog
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.kains.miuz"
         self.root = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("kmgccc_player/Skins", isDirectory: true)
+            .appendingPathComponent(bundleID, isDirectory: true)
+            .appendingPathComponent("Skins", isDirectory: true)
     }
 
     /// Package directories shipped in the App bundle, by skin ID.

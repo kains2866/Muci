@@ -1649,7 +1649,7 @@ private struct AutomationCLI {
         do {
             try AutomationAppLauncher.launch()
         } catch {
-            writeDiagnostic("could not launch Muci: \(error.localizedDescription)")
+            writeDiagnostic("could not launch miuz: \(error.localizedDescription)")
         }
     }
 
@@ -1928,7 +1928,7 @@ private struct AutomationCLI {
 
     private func printUsage(to handle: FileHandle) {
         let usage = """
-        muci-automation [cli] <command> [options]
+        miuz-automation [cli] <command> [options]
 
         Commands:
           mcp-stdio [--profile core|full]

@@ -8,19 +8,19 @@ import Testing
     let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? manager.removeItem(at: root) }
     let oldBundle = root.appendingPathComponent("kmgccc_player.app")
-    let bin = root.appendingPathComponent("kmgccc.player/Automation/bin")
+    let bin = root.appendingPathComponent("com.kains.miuz/Automation/bin")
     try manager.createDirectory(at: oldBundle, withIntermediateDirectories: true)
     try manager.createDirectory(at: bin, withIntermediateDirectories: true)
     let packaged = oldBundle.appendingPathComponent("player-automation")
     let oldCommand = bin.appendingPathComponent("player-automation")
-    let newCommand = bin.appendingPathComponent("muci-automation")
+    let newCommand = bin.appendingPathComponent("miuz-automation")
     let script = Data("#!/bin/sh\nexit 0\n".utf8)
     try script.write(to: packaged)
     try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: packaged.path)
     try manager.createSymbolicLink(at: oldCommand, withDestinationURL: packaged)
 
     try AutomationSkillInstaller.syncExecutableExport(executableURL: packaged, in: bin)
-    try manager.moveItem(at: oldBundle, to: root.appendingPathComponent("Muci.app"))
+    try manager.moveItem(at: oldBundle, to: root.appendingPathComponent("miuz.app"))
 
     #expect(try Data(contentsOf: oldCommand) == script)
     #expect(try Data(contentsOf: newCommand) == script)
@@ -30,10 +30,10 @@ import Testing
 
 @Test func automationLaunchKeepsLegacyOverrideAndTestNamespace() {
     let support = URL(fileURLWithPath: "/tmp/application-support", isDirectory: true)
-    let cli = support.appendingPathComponent("kmgccc.player.test/Automation/bin/muci-automation")
+    let cli = support.appendingPathComponent("com.kains.miuz.test/Automation/bin/miuz-automation")
     let identifier = AutomationSkillInstaller.exportedBundleIdentifier(executableURL: cli, supportRoot: support)
-    #expect(identifier == "kmgccc.player.test")
-    #expect(AutomationAppLauncher.arguments(for: nil, bundleIdentifier: identifier ?? "") == ["-b", "kmgccc.player.test"])
-    #expect(AutomationAppLauncher.arguments(for: "kmgccc_player", bundleIdentifier: "kmgccc.player") == ["-b", "kmgccc.player"])
-    #expect(AutomationAppLauncher.arguments(for: "Other App", bundleIdentifier: "kmgccc.player") == ["-a", "Other App"])
+    #expect(identifier == "com.kains.miuz.test")
+    #expect(AutomationAppLauncher.arguments(for: nil, bundleIdentifier: identifier ?? "") == ["-b", "com.kains.miuz.test"])
+    #expect(AutomationAppLauncher.arguments(for: "kmgccc_player", bundleIdentifier: "com.kains.miuz") == ["-b", "com.kains.miuz"])
+    #expect(AutomationAppLauncher.arguments(for: "Other App", bundleIdentifier: "com.kains.miuz") == ["-a", "Other App"])
 }

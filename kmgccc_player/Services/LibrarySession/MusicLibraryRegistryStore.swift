@@ -123,7 +123,7 @@ nonisolated enum MusicLibraryRegistryError: Error, Equatable, LocalizedError {
 nonisolated enum MusicLibraryRegistryFile {
     static func defaultURL(
         fileManager: FileManager = .default,
-        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "kmgccc.player"
+        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.kains.miuz"
     ) -> URL {
         #if DEBUG
         if let root = DebugLibraryIsolation.rootURL { return root.appendingPathComponent("LibraryRegistry.json") }

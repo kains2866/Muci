@@ -17,7 +17,7 @@ final class SystemVolumeService {
     var onVolumeChanged: (@MainActor (Double) -> Void)?
 
     private var monitoredDeviceID: AudioDeviceID?
-    private let listenerQueue = DispatchQueue(label: "com.kmgccc.player.systemVolumeListener", qos: .userInitiated)
+    private let listenerQueue = DispatchQueue(label: "com.kains.miuz.systemVolumeListener", qos: .userInitiated)
 
     private var volumeListenerBlock: AudioObjectPropertyListenerBlock?
 

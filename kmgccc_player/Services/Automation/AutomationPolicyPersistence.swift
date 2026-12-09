@@ -9,7 +9,7 @@ nonisolated enum AutomationAppIdentity {
                 return bundleIdentifier
             }
         }
-        return Bundle.main.bundleIdentifier ?? "kmgccc.player"
+        return Bundle.main.bundleIdentifier ?? "com.kains.miuz"
     }
 
     private static var executablePaths: [String] {

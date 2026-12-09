@@ -15,7 +15,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
             displayName: "Music"
         )
         guard case .created(let context, _) = result else { return XCTFail("Expected creation") }
-        XCTAssertEqual(context.rootURL.lastPathComponent, "Muci Library - Music")
+        XCTAssertEqual(context.rootURL.lastPathComponent, "miuz Library - Music")
         XCTAssertTrue(FileManager.default.fileExists(atPath: context.paths.librarySettingsURL.path))
         XCTAssertEqual(fixture.controller.activeLibraryContext?.id, context.id)
         let registry = await fixture.registry.snapshot()
@@ -26,7 +26,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
         let fixture = try Fixture()
         defer { fixture.cleanup() }
         let parent = fixture.root.appendingPathComponent("parent")
-        let destination = parent.appendingPathComponent("Muci Library - Music")
+        let destination = parent.appendingPathComponent("miuz Library - Music")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         try Data("foreign".utf8).write(to: destination.appendingPathComponent("keep.txt"))
 
@@ -81,7 +81,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
         XCTAssertEqual(opened.id, original.id)
         XCTAssertFalse(
             FileManager.default.fileExists(
-                atPath: selectedRoot.appendingPathComponent("Muci Library - Should Not Nest").path
+                atPath: selectedRoot.appendingPathComponent("miuz Library - Should Not Nest").path
             )
         )
         XCTAssertEqual(
@@ -155,7 +155,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
                 allowAlternateDestinationWhenOccupied: true
             )
             guard case .created(let context, _) = result else { return XCTFail("Expected a new sibling") }
-            XCTAssertEqual(context.rootURL.lastPathComponent, "Muci Library - \(name)")
+            XCTAssertEqual(context.rootURL.lastPathComponent, "miuz Library - \(name)")
             XCTAssertEqual(context.rootURL.deletingLastPathComponent().path, parent.standardizedFileURL.path)
             createdIDs.append(context.id)
         }
@@ -194,7 +194,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
                 allowAlternateDestinationWhenOccupied: true
             )
             guard case .created(let context, _) = result else { return XCTFail("Expected a numbered sibling") }
-            XCTAssertEqual(context.rootURL.lastPathComponent, "Muci Library - 音乐资料库 \(index + 2)")
+            XCTAssertEqual(context.rootURL.lastPathComponent, "miuz Library - 音乐资料库 \(index + 2)")
             XCTAssertNotEqual(context.id, original.id)
             XCTAssertEqual(context.mode, mode)
             XCTAssertEqual(fixture.controller.activeLibraryContext?.id, context.id)
@@ -210,12 +210,12 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
         let fixture = try Fixture()
         defer { fixture.cleanup() }
         let parent = fixture.root.appendingPathComponent("parent")
-        let occupied = parent.appendingPathComponent("Muci Library - Music")
+        let occupied = parent.appendingPathComponent("miuz Library - Music")
         try FileManager.default.createDirectory(at: occupied, withIntermediateDirectories: true)
         let manifest = kmgccc_player.MusicLibraryManifest(displayName: "Existing", mode: .referenced)
         try manifest.write(to: LibraryPaths(rootURL: occupied).manifestURL)
         let manifestBefore = try Data(contentsOf: LibraryPaths(rootURL: occupied).manifestURL)
-        let unknown = parent.appendingPathComponent("Muci Library - Music 2")
+        let unknown = parent.appendingPathComponent("miuz Library - Music 2")
         try FileManager.default.createDirectory(at: unknown, withIntermediateDirectories: true)
         let sentinel = unknown.appendingPathComponent("keep.txt")
         try Data("foreign".utf8).write(to: sentinel)
@@ -227,7 +227,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
             allowAlternateDestinationWhenOccupied: true
         )
         guard case .created(let context, _) = result else { return XCTFail("Expected an available sibling") }
-        XCTAssertEqual(context.rootURL.lastPathComponent, "Muci Library - Music 3")
+        XCTAssertEqual(context.rootURL.lastPathComponent, "miuz Library - Music 3")
         XCTAssertEqual(try Data(contentsOf: LibraryPaths(rootURL: occupied).manifestURL), manifestBefore)
         XCTAssertFalse(FileManager.default.fileExists(atPath: LibraryPaths(rootURL: occupied).settingsRootURL.path))
         XCTAssertEqual(try Data(contentsOf: sentinel), Data("foreign".utf8))
@@ -244,7 +244,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
             displayName: displayName
         )
         guard case .created(let context, _) = result else { return XCTFail() }
-        XCTAssertEqual(context.rootURL.lastPathComponent, "Muci Library - 古典-现场-精选-收藏-终版")
+        XCTAssertEqual(context.rootURL.lastPathComponent, "miuz Library - 古典-现场-精选-收藏-终版")
         XCTAssertEqual(context.rootURL.deletingLastPathComponent().path, parent.standardizedFileURL.path)
         XCTAssertEqual(
             try MusicLibraryManifest.read(from: context.paths.manifestURL).displayName,
@@ -936,7 +936,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
         await XCTAssertThrowsErrorAsync(
             try await fixture.creationService().create(mode: .managed, parentURL: parent, displayName: "New")
         ) { XCTAssertEqual($0 as? LibraryCreationError, .sessionActivationFailed) }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: parent.appendingPathComponent("Muci Library - New").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: parent.appendingPathComponent("miuz Library - New").path))
         let registry = await fixture.registry.snapshot()
         XCTAssertTrue(registry.libraries.isEmpty)
         XCTAssertNil(fixture.controller.activeLibraryContext)
@@ -946,7 +946,7 @@ final class LibraryLifecycleTransactionTests: XCTestCase {
         let fixture = try Fixture()
         defer { fixture.cleanup() }
         let parent = fixture.root.appendingPathComponent("parent")
-        let destination = parent.appendingPathComponent("Muci Library - New")
+        let destination = parent.appendingPathComponent("miuz Library - New")
         let replacement = kmgccc_player.MusicLibraryManifest(displayName: "Replacement", mode: .managed)
         fixture.factory.beforeNextMake = { context in
             try replacement.write(to: context.paths.manifestURL)

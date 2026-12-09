@@ -78,8 +78,9 @@ actor DSPPresetStore {
             in: .userDomainMask
         ).first ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             .appendingPathComponent("Library/Application Support", isDirectory: true)
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.kains.miuz"
         return applicationSupport
-            .appendingPathComponent("kmgccc_player", isDirectory: true)
+            .appendingPathComponent(bundleID, isDirectory: true)
             .appendingPathComponent("AudioDSP", isDirectory: true)
     }
 

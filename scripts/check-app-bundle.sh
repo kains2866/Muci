@@ -43,9 +43,9 @@ EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$CONTENTS/
 require_executable "$CONTENTS/MacOS/$EXECUTABLE" "App executable"
 require_file "$RESOURCES/Assets.car" "Asset catalog"
 require_file "$RESOURCES/SpectrumFrames.bin" "Pre-recorded spectrum frames"
-require_executable "$RESOURCES/Tools/muci-automation" "Muci automation CLI"
+require_executable "$RESOURCES/Tools/miuz-automation" "miuz automation CLI"
 require_executable "$RESOURCES/Tools/player-automation" "Compatible automation CLI"
-require_file "$RESOURCES/Skills/muci-automation/SKILL.md" "Muci Automation Skill"
+require_file "$RESOURCES/Skills/miuz-automation/SKILL.md" "miuz Automation Skill"
 require_file "$RESOURCES/Skills/kmgccc-player-automation/SKILL.md" "Compatible Automation Skill"
 
 require_file "$RESOURCES/AMLL/background.html" "AMLL background page"

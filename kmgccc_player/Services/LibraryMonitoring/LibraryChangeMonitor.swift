@@ -69,7 +69,7 @@ nonisolated protocol LibraryFileEventSource: AnyObject, Sendable {
 
 nonisolated final class FSEventsLibraryFileEventSource: LibraryFileEventSource, @unchecked Sendable {
     private var stream: FSEventStreamRef?
-    private let queue = DispatchQueue(label: "com.kmgccc.player.library-fsevents", qos: .utility)
+    private let queue = DispatchQueue(label: "com.kains.miuz.library-fsevents", qos: .utility)
 
     func start(paths: [String], handler: @escaping @Sendable ([LibraryFileEvent]) -> Void) throws {
         try queue.sync {

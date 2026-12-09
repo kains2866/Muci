@@ -6,15 +6,15 @@
 //  performance investigation. None of these are exposed in Settings UI;
 //  flip them from a terminal and relaunch the app:
 //
-//    defaults write kmgccc.player home.debug.disableAmbient -bool YES
-//    defaults write kmgccc.player home.debug.disableHero -bool YES
-//    defaults write kmgccc.player home.debug.disablePlaylists -bool YES
-//    defaults write kmgccc.player home.debug.disableArtists -bool YES
-//    defaults write kmgccc.player home.debug.disableAlbums -bool YES
-//    defaults write kmgccc.player home.debug.disableInsights -bool YES
+//    defaults write com.kains.miuz home.debug.disableAmbient -bool YES
+//    defaults write com.kains.miuz home.debug.disableHero -bool YES
+//    defaults write com.kains.miuz home.debug.disablePlaylists -bool YES
+//    defaults write com.kains.miuz home.debug.disableArtists -bool YES
+//    defaults write com.kains.miuz home.debug.disableAlbums -bool YES
+//    defaults write com.kains.miuz home.debug.disableInsights -bool YES
 //
 //  ... or unset with:
-//    defaults delete kmgccc.player home.debug.disableAmbient
+//    defaults delete com.kains.miuz home.debug.disableAmbient
 //
 //  Use these to narrow down which section is responsible for residual
 //  scroll / resize jank, then optimize that section structurally rather

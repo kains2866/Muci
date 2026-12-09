@@ -1389,7 +1389,7 @@ private enum TelemetryFilePaths {
     static var applicationSupport: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let bundleID = Bundle.main.bundleIdentifier ?? "kmgccc_player"
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.kains.miuz"
         return base.appendingPathComponent(bundleID, isDirectory: true)
     }
 

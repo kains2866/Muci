@@ -164,7 +164,7 @@ final class UpdatePreferencesTests: XCTestCase {
         info[UpdateEnvironment.fallbackFeedURLKey] =
             info[UpdateEnvironment.testFallbackFeedURLKey]
         info[UpdateEnvironment.publicKeyKey] = info[UpdateEnvironment.testPublicKeyKey]
-        info[UpdateEnvironment.bundleIdentifierKey] = "kmgccc.player.test"
+        info[UpdateEnvironment.bundleIdentifierKey] = "com.kains.miuz.test"
         info[UpdateEnvironment.displayNameKey] = "kmgccc_player Test"
 
         let environment = try UpdateEnvironment.resolve(info: info)
@@ -217,7 +217,7 @@ final class UpdatePreferencesTests: XCTestCase {
         info[UpdateEnvironment.fallbackFeedURLKey] =
             info[UpdateEnvironment.testFallbackFeedURLKey]
         info[UpdateEnvironment.publicKeyKey] = info[UpdateEnvironment.testPublicKeyKey]
-        info[UpdateEnvironment.bundleIdentifierKey] = "kmgccc.player.test"
+        info[UpdateEnvironment.bundleIdentifierKey] = "com.kains.miuz.test"
         info[UpdateEnvironment.displayNameKey] = "kmgccc_player Test"
 
         XCTAssertThrowsError(try UpdateEnvironment.resolve(info: info)) { error in

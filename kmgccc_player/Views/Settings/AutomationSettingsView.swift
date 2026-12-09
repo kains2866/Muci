@@ -210,13 +210,13 @@ struct AutomationSettingsView: View {
     }
 
     private var cliHelpCommand: String {
-        "\"$HOME/Library/Application Support/\(AutomationSkillInstaller.bundleIdentifier)/Automation/bin/muci-automation\" cli --help"
+        "\"$HOME/Library/Application Support/\(AutomationSkillInstaller.bundleIdentifier)/Automation/bin/miuz-automation\" cli --help"
     }
 
     private var mcpConfigurationJSON: String {
         let configuration = MCPConfiguration(
             mcpServers: [
-                "muci": MCPServerConfiguration(
+                "miuz": MCPServerConfiguration(
                     command: AutomationSkillInstaller.exportExecutableURL().path,
                     args: ["mcp-stdio", "--profile", "core"]
                 )

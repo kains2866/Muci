@@ -33,7 +33,7 @@ final class TelemetrySigningKeyStore {
     private static var keyDirectory: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let bundleID = Bundle.main.bundleIdentifier ?? "kmgccc_player"
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.kains.miuz"
         return appSupport
             .appendingPathComponent(bundleID, isDirectory: true)
             .appendingPathComponent("Telemetry", isDirectory: true)

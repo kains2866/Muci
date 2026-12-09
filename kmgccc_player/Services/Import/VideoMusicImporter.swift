@@ -194,7 +194,7 @@ nonisolated enum VideoMusicImporter {
         }
     }
 
-    private static let generatedAudioAttribute = "com.kmgccc.player.video-source"
+    private static let generatedAudioAttribute = "com.kains.miuz.video-source"
 
     static func markGeneratedAudio(_ url: URL, source: ReferencedVideoSource) throws {
         let marker = try JSONEncoder().encode(source)

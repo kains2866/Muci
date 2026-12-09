@@ -21,7 +21,7 @@ let package = Package(
             targets: ["AutomationTool"]
         ),
         .executable(
-            name: "muci-automation",
+            name: "miuz-automation",
             targets: ["AutomationTool"]
         )
     ],

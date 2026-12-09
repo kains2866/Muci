@@ -7,10 +7,10 @@ import Foundation
 /// skill directory by hand, and `installPrompt` gives Agents a ready-made
 /// instruction for doing the same.
 public enum AutomationSkillInstaller {
-    public static let skillName = "muci-automation"
+    public static let skillName = "miuz-automation"
     private static let legacySkillName = "kmgccc-player-automation"
     private static let legacyExecutableName = "player-automation"
-    public static let fallbackBundleIdentifier = "kmgccc.player"
+    public static let fallbackBundleIdentifier = "com.kains.miuz"
 
     public enum InstallError: Error, LocalizedError {
         case bundledSkillMissing
@@ -92,7 +92,7 @@ public enum AutomationSkillInstaller {
     }
 
     public static func exportExecutableURL() -> URL {
-        executableDirectory.appendingPathComponent("muci-automation")
+        executableDirectory.appendingPathComponent("miuz-automation")
     }
 
     public static var automationExecutableURL: URL? {
@@ -166,7 +166,7 @@ public enum AutomationSkillInstaller {
     static func syncExecutableExport(executableURL: URL, in directory: URL) throws {
         let manager = FileManager.default
         let installed = directory.appendingPathComponent(legacyExecutableName)
-        let alias = directory.appendingPathComponent("muci-automation")
+        let alias = directory.appendingPathComponent("miuz-automation")
         // Earlier versions exported an absolute symlink into the bundle.
         // Publish the CLI itself so existing launch commands survive App moves.
         if (try? manager.destinationOfSymbolicLink(atPath: installed.path)) != nil
@@ -187,10 +187,10 @@ public enum AutomationSkillInstaller {
     /// own tool decides where skills live.
     public static func installPrompt() -> String {
         """
-        这是 Muci 的技能包，源目录保持原样，不要移动或改动：
+        这是 miuz 的技能包，源目录保持原样，不要移动或改动：
         \(exportDirectory().path)
 
-        装的时候按你所用工具的规则来：不同 Agent 的技能目录不一样，放到你的工具能加载的位置。优先建软链接而不是复制，播放器更新技能后会自动同步；一个工具只装一处，装完确认技能列表里出现 muci-automation。
+        装的时候按你所用工具的规则来：不同 Agent 的技能目录不一样，放到你的工具能加载的位置。优先建软链接而不是复制，播放器更新技能后会自动同步；一个工具只装一处，装完确认技能列表里出现 miuz-automation。
 
         之后用 \(exportExecutableURL().path) 操作播放器。命令走本机自动化接口，播放器没在运行时会自动启动，超时重试一次即可；automation tools 不依赖播放器，可以先跑它确认通路。
         """
