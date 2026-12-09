@@ -191,6 +191,14 @@ run_step "Popup window chrome regression execution" 60 \
 run_step "Main sidebar transition regression" 120 \
   /bin/bash "$ROOT/Tests/run_main_sidebar_transition_regression.sh"
 
+PLAYLIST_TRACK_REFRESH_EXECUTABLE="$WORK_DIR/playlist-track-refresh-policy-regression"
+run_step "Playlist track refresh policy regression" 120 \
+  xcrun swiftc -swift-version 6 -parse-as-library \
+    "$ROOT/kmgccc_player/Views/Library/PlaylistTrackRefreshPolicy.swift" \
+    "$ROOT/Tests/PlaylistTrackRefreshPolicyRegressionTests.swift" \
+    -o "$PLAYLIST_TRACK_REFRESH_EXECUTABLE"
+run_step "Playlist track refresh policy regression execution" 60 "$PLAYLIST_TRACK_REFRESH_EXECUTABLE"
+
 LIBRARY_COMPLETION_EXECUTABLE="$WORK_DIR/library-completion-selection-regression"
 run_step "Library completion selection regression" 180 \
   xcrun swiftc -swift-version 6 -parse-as-library \
