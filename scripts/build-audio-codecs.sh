@@ -8,18 +8,32 @@ DOWNLOADS="$ROOT/.build/audio-downloads"
 PRODUCT="$ROOT/.build/products/audio-codecs"
 WORK="$ROOT/.build/audio-work"
 ARCHITECTURES="${ARCHS:-$(uname -m)}"
+BUILD_TYPE="${AUDIO_CODECS_BUILD_TYPE:-${CONFIGURATION:-Release}}"
+case "$BUILD_TYPE" in
+  Debug|Release) ;;
+  *) BUILD_TYPE="Release" ;;
+esac
 FFMPEG_VERSION=8.1.3
 FFMPEG_SHA=7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3
 WAVPACK_COMMIT=4827b9889665b937b6ed71b9c6c0123152cd7a02
 DSD_COMMIT=b3f443d4c42ccf52806eb57def3b3a34805714bd
 STAMP="$( {
-  printf '%s\n' "$ARCHITECTURES" "$FFMPEG_VERSION" "$FFMPEG_SHA" "$WAVPACK_COMMIT" "$DSD_COMMIT"
+  printf '%s\n' "$ARCHITECTURES" "$BUILD_TYPE" "$FFMPEG_VERSION" "$FFMPEG_SHA" "$WAVPACK_COMMIT" "$DSD_COMMIT"
   shasum -a 256 "$0" "$ROOT/Dependencies/AudioCodecs/AudioCodecs.cpp" "$ROOT/Dependencies/AudioCodecs/CMakeLists.txt" "$ROOT/Dependencies/AudioCodecs/NOTICE.txt" "$ROOT/Dependencies/AudioCodecs/ffmpeg-dst-raw-frames.patch" "$ROOT/Dependencies/AudioCodecs/ffmpeg-dsf-duration.patch" "$ROOT/Dependencies/AudioCodecs/dsd-nexus-dst-error-codes.patch"
 } | shasum -a 256 | cut -d ' ' -f1)"
 
 if [[ "${1:-}" == --check ]]; then
   [[ -f "$PRODUCT/.stamp" && "$(cat "$PRODUCT/.stamp")" == "$STAMP" && -f "$PRODUCT/libkmg_audio.dylib" ]]
   exit
+fi
+
+if [[ "${1:-}" == --prune-sources ]]; then
+  [[ -f "$PRODUCT/.stamp" && -f "$PRODUCT/libkmg_audio.dylib" ]] || {
+    echo 'error: build audio codecs before pruning sources' >&2
+    exit 1
+  }
+  rm -rf "$SOURCE" "$DOWNLOADS" "$WORK"
+  exit 0
 fi
 
 mkdir -p "$SOURCE" "$DOWNLOADS" "$WORK"
@@ -53,10 +67,10 @@ if [[ ! -f "$PRODUCT/.stamp" || "$(cat "$PRODUCT/.stamp")" != "$STAMP" ]]; then
   for PATCH_FILE in "$ROOT/Dependencies/AudioCodecs/"*.patch; do
     PATCH_SOURCE="$SOURCE/ffmpeg-$FFMPEG_VERSION"
     if [[ "$(basename "$PATCH_FILE")" == dsd-nexus-* ]]; then PATCH_SOURCE="$SOURCE/dsd-nexus"; fi
-    if patch --dry-run --silent -p1 -d "$PATCH_SOURCE" < "$PATCH_FILE" >/dev/null 2>&1; then
-      patch -p1 -d "$PATCH_SOURCE" < "$PATCH_FILE"
+    if patch --batch --dry-run --silent -p1 -d "$PATCH_SOURCE" < "$PATCH_FILE" >/dev/null 2>&1; then
+      patch --batch -p1 -d "$PATCH_SOURCE" < "$PATCH_FILE"
     else
-      patch --dry-run --silent --reverse -p1 -d "$PATCH_SOURCE" < "$PATCH_FILE" >/dev/null
+      patch --batch --dry-run --silent --reverse -p1 -d "$PATCH_SOURCE" < "$PATCH_FILE" >/dev/null
     fi
   done
 
@@ -92,15 +106,16 @@ if [[ ! -f "$PRODUCT/.stamp" || "$(cat "$PRODUCT/.stamp")" != "$STAMP" ]]; then
     )
     cmake -S "$ROOT/Dependencies/AudioCodecs" -B "$ARCH_WORK/bridge" \
       -DDSD_SOURCE="$SOURCE/dsd-nexus" -DWAVPACK_SOURCE="$SOURCE/WavPack" -DFFMPEG_PREFIX="$PREFIX" \
-      -DCMAKE_OSX_ARCHITECTURES="$ARCHITECTURE" -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 -DCMAKE_BUILD_TYPE=Debug
+      -DCMAKE_OSX_ARCHITECTURES="$ARCHITECTURE" -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
     cmake --build "$ARCH_WORK/bridge" --target kmg_audio --parallel
     ARCH_PRODUCT="$STAGING/$ARCHITECTURE"
     mkdir -p "$ARCH_PRODUCT"
     cp "$ARCH_WORK/bridge/libkmg_audio.dylib" "$ARCH_PRODUCT/"
     for LIBRARY in avformat avcodec avutil swresample; do
-      for LIBFILE in "$PREFIX/lib/lib$LIBRARY".*.dylib; do
-        cp -L "$LIBFILE" "$ARCH_PRODUCT/$(basename "$LIBFILE")"
-      done
+      MAJOR_LIB="$(/usr/bin/find -E "$PREFIX/lib" -maxdepth 1 \( -type f -o -type l \) \
+        -regex ".*/lib${LIBRARY}\.[0-9]+\.dylib" | /usr/bin/head -n 1)"
+      [[ -n "$MAJOR_LIB" ]] || { echo "error: missing major dylib for lib$LIBRARY" >&2; exit 1; }
+      cp -L "$MAJOR_LIB" "$ARCH_PRODUCT/$(basename "$MAJOR_LIB")"
     done
   done
   FIRST_ARCHITECTURE="${ARCHITECTURES%% *}"
@@ -125,8 +140,10 @@ fi
 
 if [[ -n "${TARGET_BUILD_DIR:-}" && -n "${UNLOCALIZED_RESOURCES_FOLDER_PATH:-}" ]]; then
   DESTINATION="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/AudioCodecs"
+  rm -rf "$DESTINATION"
   mkdir -p "$DESTINATION"
-  ditto "$PRODUCT" "$DESTINATION"
+  cp -f "$PRODUCT/"*.dylib "$DESTINATION/"
+  ditto "$PRODUCT/Licenses" "$DESTINATION/Licenses"
   for LIBFILE in "$DESTINATION/"*.dylib; do
     codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --timestamp=none "$LIBFILE"
   done
