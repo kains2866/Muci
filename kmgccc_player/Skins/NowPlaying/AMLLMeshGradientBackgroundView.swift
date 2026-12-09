@@ -329,6 +329,7 @@ struct AMLLMeshGradientBackgroundView: NSViewRepresentable {
             collectDiagnostics(label: "setAlbum")
         }
 
+        // Background visibility only controls the WebView animation.
         private func setPlaying(_ isPlaying: Bool) {
             if lastAppliedPlaying != isPlaying {
                 lastAppliedPlaying = isPlaying
@@ -338,7 +339,6 @@ struct AMLLMeshGradientBackgroundView: NSViewRepresentable {
                     label: "setPlaying"
                 )
             }
-            spectrumService.updatePlaybackState(isPlaying: isPlaying)
         }
 
         private func syncSampling(for configuration: Configuration) {
