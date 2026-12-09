@@ -121,8 +121,7 @@ private struct NoLibraryContentPane: View {
                     Button("重试") {
                         Task { await appSession.retryLibraryStartup() }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
+                    .buttonStyle(AppDialogGlassButtonStyle(kind: .primary))
 
                     Button("检查资料库") {
                         appSession.presentLibraryRepair()

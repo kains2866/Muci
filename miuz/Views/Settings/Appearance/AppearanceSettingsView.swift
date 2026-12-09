@@ -298,8 +298,7 @@ struct AppearanceSettingsView: View {
                     }
                     saveHomeSectionOrder(homeSectionOrder)
                 }
-                .buttonStyle(.bordered)
-                .clipShape(Capsule())
+                .buttonStyle(AppPanelButtonStyle())
             }
         }
     }

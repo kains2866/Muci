@@ -139,8 +139,7 @@ struct ExternalPlaybackSettingsView: View {
                             Text("清理外部播放匹配与媒体缓存")
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .clipShape(Capsule())
+                    .buttonStyle(AppDialogGlassButtonStyle(kind: .destructive))
                     .disabled(isClearingCaches)
 
                     Text("清除自动匹配结果、自动封面和自动歌词缓存；保留手动匹配、手动歌词和播放源规则。")

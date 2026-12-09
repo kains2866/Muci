@@ -515,8 +515,7 @@ struct PlaylistDetailView: View {
                     await libraryVM.reloadLibrary()
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .clipShape(Capsule())
+            .buttonStyle(AppDialogGlassButtonStyle(kind: .primary))
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -547,8 +546,7 @@ struct PlaylistDetailView: View {
                     "library.import_btn",
                     systemImage: "plus.circle.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(AppDialogGlassButtonStyle(kind: .primary))
 
             Spacer()
         }

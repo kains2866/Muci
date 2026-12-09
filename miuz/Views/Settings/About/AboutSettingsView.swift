@@ -217,14 +217,12 @@ struct AboutSettingsView: View {
             Button("用户协议") {
                 showPage(.userAgreement)
             }
-            .buttonStyle(.bordered)
-            .clipShape(Capsule())
+            .buttonStyle(AppPanelButtonStyle())
 
             Button("隐私政策") {
                 showPage(.privacyPolicy)
             }
-            .buttonStyle(.bordered)
-            .clipShape(Capsule())
+            .buttonStyle(AppPanelButtonStyle())
         }
         .padding(.top, 2)
     }
@@ -238,8 +236,7 @@ struct AboutSettingsView: View {
             } label: {
                 Label("返回关于", systemImage: "chevron.left")
             }
-            .buttonStyle(.bordered)
-            .clipShape(Capsule())
+            .buttonStyle(AppPanelButtonStyle())
             .controlSize(.small)
 
             MarkdownRendererView(text: content)

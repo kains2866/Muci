@@ -117,8 +117,7 @@ private struct ResetSettingsView: View {
                     Button("重置应用设置与状态", role: .destructive) {
                         showResetDataAlert = true
                     }
-                    .buttonStyle(.borderedProminent)
-                    .clipShape(Capsule())
+                    .buttonStyle(AppDialogGlassButtonStyle(kind: .destructive))
 
                     Text("清除 App 设置项，恢复默认值。")
                         .settingsDescriptionStyle()
@@ -187,8 +186,7 @@ private struct ResetSettingsView: View {
                     playerVM: playerVM
                 )
             }
-            .buttonStyle(.borderedProminent)
-            .clipShape(Capsule())
+            .buttonStyle(AppDialogGlassButtonStyle(kind: .destructive))
 
             Text("清除音乐播放记录，包括歌曲聆听计数、播放时长等。")
                 .settingsDescriptionStyle()
