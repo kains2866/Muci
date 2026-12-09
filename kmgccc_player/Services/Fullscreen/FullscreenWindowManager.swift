@@ -435,7 +435,8 @@ final class FullscreenWindowManager: NSObject, NSWindowDelegate, ObservableObjec
 
         let lyricsWereVisible = suspendedMainLyricsVisibility
         suspendedMainLyricsVisibility = nil
-        if let lyricsWereVisible {
+        // The fullscreen snapshot was captured after leaving window Now Playing.
+        if let lyricsWereVisible, uiState?.contentMode != .nowPlaying {
             uiState?.lyricsVisible = lyricsWereVisible
         }
 

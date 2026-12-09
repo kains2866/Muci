@@ -199,9 +199,15 @@ final class AppKitMainSplitWindowController: NSWindowController, NSWindowDelegat
         lyricsVisible: Bool?,
         reason: String
     ) {
-        sharedController?.splitViewController.restoreFullscreenSuspendedPaneLayout(
+        guard let controller = sharedController else { return }
+        let uiState = controller.appSession.uiState
+        // A system fullscreen exit can finish after the window route has changed.
+        let lyricsToRestore: Bool? = uiState.contentMode == .nowPlaying
+            ? (!uiState.usesSkinScene && uiState.lyricsVisible)
+            : lyricsVisible
+        controller.splitViewController.restoreFullscreenSuspendedPaneLayout(
             sidebarVisible: sidebarVisible,
-            lyricsVisible: lyricsVisible,
+            lyricsVisible: lyricsToRestore,
             reason: reason
         )
     }
@@ -306,6 +312,11 @@ final class AppKitMainSplitWindowController: NSWindowController, NSWindowDelegat
         window.delegate = self
         installPlaybackQueueDismissMonitorIfNeeded()
 
+        appSession.uiState.onWindowNowPlayingChange = { [weak self] in
+            guard let self, !self.isClosingMainWindow else { return }
+            self.splitViewController.setSkinSceneActive(self.appSession.uiState.usesSkinScene)
+            self.refreshPaneGlassBlendingModes()
+        }
         configureToolbarReadiness()
     }
 
