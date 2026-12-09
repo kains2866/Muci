@@ -112,6 +112,8 @@ struct CoverCandidateStripView: View {
         switch source {
         case .appleMusic:
             return .pink
+        case .coverArtArchive:
+            return .orange
         case .netease:
             return .red
         case .qqmusic:

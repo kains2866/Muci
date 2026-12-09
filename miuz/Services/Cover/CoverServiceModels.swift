@@ -39,6 +39,7 @@ nonisolated enum NetEaseCoverError: Error {
 
 nonisolated enum CoverSource: Sendable {
     case appleMusic
+    case coverArtArchive
     case sacad
     case netease
     case qqmusic
@@ -46,6 +47,7 @@ nonisolated enum CoverSource: Sendable {
     var shortLabel: String {
         switch self {
         case .appleMusic: return "AM"
+        case .coverArtArchive: return "CAA"
         case .sacad: return "SC"
         case .netease: return "NE"
         case .qqmusic: return "QQ"
@@ -55,6 +57,7 @@ nonisolated enum CoverSource: Sendable {
     var defaultConfidence: Double {
         switch self {
         case .appleMusic: return 0.96
+        case .coverArtArchive: return 0.88
         case .netease, .sacad, .qqmusic: return 0.78
         }
     }

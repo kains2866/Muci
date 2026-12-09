@@ -122,6 +122,23 @@ final class CoverSearchCoordinator {
                 if hasValidAlbum {
                     group.addTask {
                         do {
+                            let candidate = try await withCoverLookupTimeout(8) {
+                                try await CoverArtArchiveService.searchCoverCandidate(
+                                    artist: searchArtist,
+                                    album: searchAlbum
+                                )
+                            }
+                            return candidate.map { [$0] } ?? []
+                        } catch {
+                            Log.info("[CoverSearch] event=failed provider=CoverArtArchive errorType=\(String(describing: type(of: error)))", category: .playback)
+                            return []
+                        }
+                    }
+                }
+
+                if hasValidAlbum {
+                    group.addTask {
+                        do {
                             let preferredCandidate = try await withCoverLookupTimeout(
                                 CoverLookupConfiguration.netEasePreferredTimeout
                             ) {

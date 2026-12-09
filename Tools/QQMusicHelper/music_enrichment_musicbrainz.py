@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-_USER_AGENT = "myPlayer2/development (https://github.com/kmgcc/miuz)"
+_USER_AGENT = "miuz/1.0 (https://github.com/kains2866/Muci)"
 _VERSION = re.compile(r"\b(live|acoustic|remaster(?:ed)?|instrumental|karaoke|demo|radio edit|re[ -]?record(?:ed|ing)?)\b|国语|粤语|现场|伴奏|重录", re.I)
 
 
@@ -96,13 +96,65 @@ def _artist(recording: dict[str, Any]) -> str:
     return "".join(str(c.get("name") or c.get("artist", {}).get("name") or "") + str(c.get("joinphrase") or "") for c in credits if isinstance(c, dict))
 
 
+_COMPILATION_TYPES = {"compilation", "soundtrack", "mixtape/street", "dj-mix"}
+
+
+def _performers(recording: dict[str, Any]) -> list[dict[str, Any]]:
+    credits = recording.get("artist-credit") or []
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for credit in credits:
+        if not isinstance(credit, dict):
+            continue
+        artist = credit.get("artist") if isinstance(credit.get("artist"), dict) else {}
+        name = str(credit.get("name") or artist.get("name") or "").strip()
+        if not name:
+            continue
+        key = _normalized(name)
+        if key in seen:
+            continue
+        seen.add(key)
+        entry: dict[str, Any] = {"name": name}
+        artist_id = _identifier(artist.get("id"))
+        if artist_id:
+            entry["artistID"] = artist_id
+        result.append(entry)
+    return result
+
+
+def _is_compilation_release(release: dict[str, Any]) -> bool:
+    group = release.get("release-group") if isinstance(release.get("release-group"), dict) else {}
+    secondary = {str(item).strip().casefold() for item in (group.get("secondary-types") or []) if item}
+    if secondary & _COMPILATION_TYPES:
+        return True
+    artist_text = _artist(release).casefold()
+    if "various artists" in artist_text:
+        return True
+    return False
+
+
 def _best_release(releases: list[dict], album: str) -> dict | None:
     if not releases:
         return None
     if not album.strip():
-        return releases[0]
-    # Match the existing automation provider: album similarity then oldest date.
-    return min(releases, key=lambda release: (-_similarity(album, release.get("title")), release.get("date") or "9999"))
+        # Prefer original non-compilation official studio releases, then oldest date.
+        return min(
+            releases,
+            key=lambda release: (
+                1 if _is_compilation_release(release) else 0,
+                0 if str(release.get("status") or "").casefold() == "official" else 1,
+                release.get("date") or "9999",
+            ),
+        )
+    # Match requested album similarity first, then prefer non-compilation and oldest date.
+    return min(
+        releases,
+        key=lambda release: (
+            -round(_similarity(album, release.get("title")), 3),
+            1 if _is_compilation_release(release) else 0,
+            release.get("date") or "9999",
+        ),
+    )
 
 
 def _score(query: dict, recording: dict) -> float:
@@ -175,6 +227,7 @@ def fetch(query: dict[str, Any]) -> dict[str, Any] | None:
     release_id = _identifier((selected or {}).get("id"))
     release = _get("release/" + release_id, inc="artists+labels+release-groups+genres+tags+artist-rels") if release_id else None
     attributes: dict[str, Any] = {"name": recording.get("title"), "artistName": _artist(recording), "musicBrainzRecordingID": recording_id,
+                                  "performers": _performers(recording),
                                   "genreNames": sorted({tag["name"] for tag in (recording.get("genres") or []) + (recording.get("tags") or []) if tag.get("name")})[:12],
                                   "credits": _credits(recording)}
     if recording.get("length"):
@@ -184,7 +237,12 @@ def fetch(query: dict[str, Any]) -> dict[str, Any] | None:
         attributes["isrc"] = query["isrc"] if query.get("isrc") in isrcs else isrcs[0]
         attributes["isrcs"] = isrcs
     if release:
-        attributes.update({"musicBrainzReleaseID": release_id, "albumName": release.get("title"), "releaseDate": release.get("date") or recording.get("first-release-date")})
+        attributes.update({
+            "musicBrainzReleaseID": release_id,
+            "albumName": release.get("title"),
+            "releaseDate": release.get("date") or recording.get("first-release-date"),
+            "coverArtURL": f"https://coverartarchive.org/release/{release_id}/front-500",
+        })
         if release.get("barcode"):
             attributes["upc"] = release["barcode"]
         labels = [item["label"]["name"] for item in release.get("label-info") or [] if isinstance(item.get("label"), dict) and item["label"].get("name")]
