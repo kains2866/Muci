@@ -70,17 +70,15 @@ final class SkinPackageCompletionTests: XCTestCase {
         store.loadShipped()
 
         let fullscreenIDs = catalog.skins(for: .fullscreen).map(\.id)
-        for id in ["am", "user.zichao"] {
-            let skin = try XCTUnwrap(catalog.registeredSkin(for: id) as? PackagedSkin, "Missing shipped skin \(id)")
-            XCTAssertTrue(skin.origin.isShippedPackage)
-            XCTAssertTrue(skin.isExportable)
-            XCTAssertFalse(skin.programs.isEmpty)
-            XCTAssertTrue(fullscreenIDs.contains(id))
-            XCTAssertNoThrow(try store.reloadPackage(id))
-        }
-        XCTAssertEqual(catalog.registeredSkin(for: "am")?.name, "AM")
-        XCTAssertEqual(catalog.registeredSkin(for: "user.zichao")?.name, "字潮")
-        XCTAssertThrowsError(try store.removePackage("user.zichao"))
+        let amSkin = try XCTUnwrap(catalog.registeredSkin(for: "am") as? PackagedSkin, "Missing shipped skin am")
+        XCTAssertTrue(amSkin.origin.isShippedPackage)
+        XCTAssertTrue(amSkin.isExportable)
+        XCTAssertFalse(amSkin.programs.isEmpty)
+        XCTAssertTrue(fullscreenIDs.contains("am"))
+        XCTAssertNoThrow(try store.reloadPackage("am"))
+        XCTAssertEqual(amSkin.name, "AM")
+        XCTAssertThrowsError(try store.removePackage("am"))
+        XCTAssertNil(catalog.registeredSkin(for: "user.zichao"))
     }
 
     /// One skin ID: a linked folder sits in front of an import, which sits in front of the shipped package.
