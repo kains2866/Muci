@@ -126,4 +126,46 @@ final class TrackRowReuseTests: XCTestCase {
             loadedIdentity: nil, currentIdentity: identity
         ))
     }
+
+    func testRevealChangeActionAvoidsDuplicateAnimationOnReuse() {
+        let trackA = UUID()
+        let trackB = UUID()
+
+        // Recycled cell moving from non-highlighted A to highlighted B triggers one reset+play action.
+        XCTAssertEqual(
+            TrackRowView<EmptyView>.revealChangeAction(
+                previousTrackID: trackA,
+                currentTrackID: trackB,
+                currentHighlighted: true
+            ),
+            .resetForReuse(playReveal: true)
+        )
+        // Recycled cell moving from A to non-highlighted B resets without playing.
+        XCTAssertEqual(
+            TrackRowView<EmptyView>.revealChangeAction(
+                previousTrackID: trackA,
+                currentTrackID: trackB,
+                currentHighlighted: false
+            ),
+            .resetForReuse(playReveal: false)
+        )
+        // Same track becoming highlighted plays reveal once.
+        XCTAssertEqual(
+            TrackRowView<EmptyView>.revealChangeAction(
+                previousTrackID: trackA,
+                currentTrackID: trackA,
+                currentHighlighted: true
+            ),
+            .play
+        )
+        // Same track clearing highlight does not interrupt natural fade-out.
+        XCTAssertEqual(
+            TrackRowView<EmptyView>.revealChangeAction(
+                previousTrackID: trackA,
+                currentTrackID: trackA,
+                currentHighlighted: false
+            ),
+            .none
+        )
+    }
 }
