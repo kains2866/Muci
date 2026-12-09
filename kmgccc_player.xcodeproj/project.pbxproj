@@ -13,8 +13,6 @@
 		938818D52F7925E800880C25 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000006 /* Sparkle */; };
 		93A3C95A304949AC00BFA17B /* PlayerAutomationProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000002 /* PlayerAutomationProtocol */; };
 		93A3C95B304949AC00BFA17B /* PlayerAutomationIPC in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000003 /* PlayerAutomationIPC */; };
-		A01000000000000000000001 /* youdowhat.wav in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000001 /* youdowhat.wav */; };
-		A01000000000000000000002 /* youdowhatreversed.wav in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000002 /* youdowhatreversed.wav */; };
 		A01000000000000000000003 /* AGPL-3.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000003 /* AGPL-3.0.txt */; };
 		A01000000000000000000004 /* GPL-3.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000004 /* GPL-3.0.txt */; };
 		A01000000000000000000005 /* LDDC.txt in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000005 /* LDDC.txt */; };
@@ -26,9 +24,8 @@
 		A0100000000000000000000B /* Muci.icon in Resources */ = {isa = PBXBuildFile; fileRef = B0100000000000000000000B /* Muci.icon */; };
 		A0100000000000000000000C /* PLCrashReporter-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B0100000000000000000000C /* PLCrashReporter-LICENSE.txt */; };
 		A0100000000000000000000D /* LegalDocuments in Resources */ = {isa = PBXBuildFile; fileRef = B0100000000000000000000D /* LegalDocuments */; };
-		A0100000000000000000000E /* zichao-preview.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = B0100000000000000000000E /* zichao-preview.mp4 */; };
-		A0100000000000000000000F /* zichao-preview-poster.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B0100000000000000000000F /* zichao-preview-poster.jpg */; };
 		A01000000000000000000010 /* BundledSkins in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000010 /* BundledSkins */; };
+		A01000000000000000000011 /* SpectrumFrames.bin in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000011 /* SpectrumFrames.bin */; };
 		DA0000000000000000000001 /* kmgccc_playerTests/PromptSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0000000000000000000011 /* kmgccc_playerTests/PromptSystemTests.swift */; };
 		E13300000000000000000001 /* kmgccc_playerTests/PlaylistArtworkRecolorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E13300000000000000000011 /* kmgccc_playerTests/PlaylistArtworkRecolorTests.swift */; };
 		DA0000000000000000000021 /* kmgccc_playerTests/LibraryAutomationPatchRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0000000000000000000022 /* kmgccc_playerTests/LibraryAutomationPatchRefreshTests.swift */; };
@@ -84,6 +81,7 @@
 		C33000000000000000000001 /* kmgccc_playerTests/NowPlayingPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33000000000000000000011 /* kmgccc_playerTests/NowPlayingPresentationTests.swift */; };
 		C34000000000000000000001 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34000000000000000000011 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift */; };
 		C36000000000000000000001 /* kmgccc_playerTests/TrackRowReuseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36000000000000000000011 /* kmgccc_playerTests/TrackRowReuseTests.swift */; };
+		C37000000000000000000001 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37000000000000000000011 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift */; };
 		C3A000000000000000000201 /* LocalLyricsFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A000000000000000000202 /* LocalLyricsFormatTests.swift */; };
 		C3F000000000000000000001 /* PlaybackOutputGainControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F000000000000000000101 /* PlaybackOutputGainControllerTests.swift */; };
 		C3F000000000000000000002 /* AudioProcessingGlobalsControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F000000000000000000102 /* AudioProcessingGlobalsControllerTests.swift */; };
@@ -124,8 +122,6 @@
 		9351198D2F33149A00766A5F /* AMLL */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AMLL; path = kmgccc_player/Resources/AMLL; sourceTree = "<group>"; };
 		A10000000000000000000001 /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Project.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000002 /* LocalOverrides.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LocalOverrides.xcconfig.example; sourceTree = "<group>"; };
-		B01000000000000000000001 /* youdowhat.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = youdowhat.wav; path = kmgccc_player/Resources/Audio/youdowhat.wav; sourceTree = "<group>"; };
-		B01000000000000000000002 /* youdowhatreversed.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = youdowhatreversed.wav; path = kmgccc_player/Resources/Audio/youdowhatreversed.wav; sourceTree = "<group>"; };
 		B01000000000000000000003 /* AGPL-3.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "AGPL-3.0.txt"; path = "kmgccc_player/Resources/Licenses/AGPL-3.0.txt"; sourceTree = "<group>"; };
 		B01000000000000000000004 /* GPL-3.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "GPL-3.0.txt"; path = "kmgccc_player/Resources/Licenses/GPL-3.0.txt"; sourceTree = "<group>"; };
 		B01000000000000000000005 /* LDDC.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = LDDC.txt; path = kmgccc_player/Resources/Licenses/LDDC.txt; sourceTree = "<group>"; };
@@ -137,9 +133,8 @@
 		B0100000000000000000000B /* Muci.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Muci.icon; path = kmgccc_player/Muci.icon; sourceTree = "<group>"; };
 		B0100000000000000000000C /* PLCrashReporter-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "PLCrashReporter-LICENSE.txt"; path = "kmgccc_player/Resources/Licenses/PLCrashReporter-LICENSE.txt"; sourceTree = "<group>"; };
 		B0100000000000000000000D /* LegalDocuments */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LegalDocuments; path = kmgccc_player/LegalDocuments; sourceTree = "<group>"; };
-		B0100000000000000000000E /* zichao-preview.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file.mp4; name = "zichao-preview.mp4"; path = "kmgccc_player/Resources/FeatureDiscovery/zichao-preview.mp4"; sourceTree = "<group>"; };
-		B0100000000000000000000F /* zichao-preview-poster.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zichao-preview-poster.jpg"; path = "kmgccc_player/Resources/FeatureDiscovery/zichao-preview-poster.jpg"; sourceTree = "<group>"; };
 		B01000000000000000000010 /* BundledSkins */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BundledSkins; path = kmgccc_player/Resources/BundledSkins; sourceTree = "<group>"; };
+		B01000000000000000000011 /* SpectrumFrames.bin */ = {isa = PBXFileReference; lastKnownFileType = file; name = SpectrumFrames.bin; path = kmgccc_player/Resources/Audio/SpectrumFrames.bin; sourceTree = "<group>"; };
 		B437C0F1E10A4C68AAB31002 /* kmgccc_playerTests/SidebarSetBarConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/SidebarSetBarConfigurationTests.swift; sourceTree = "<group>"; };
 		C02000000000000000000010 /* kmgccc_playerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = kmgccc_playerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C02000000000000000000011 /* kmgccc_playerTests/MetadataMatchScorerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/MetadataMatchScorerTests.swift; sourceTree = "<group>"; };
@@ -224,6 +219,7 @@
 		C33000000000000000000011 /* kmgccc_playerTests/NowPlayingPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/NowPlayingPresentationTests.swift; sourceTree = "<group>"; };
 		C34000000000000000000011 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/AlbumTrackOrderResolverTests.swift; sourceTree = "<group>"; };
 		C36000000000000000000011 /* kmgccc_playerTests/TrackRowReuseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/TrackRowReuseTests.swift; sourceTree = "<group>"; };
+		C37000000000000000000011 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/SpectrumFramesBinaryTests.swift; sourceTree = "<group>"; };
 		C3A000000000000000000202 /* LocalLyricsFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalLyricsFormatTests.swift; path = kmgccc_playerTests/LocalLyricsFormatTests.swift; sourceTree = "<group>"; };
 		C3F000000000000000000101 /* PlaybackOutputGainControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PlaybackOutputGainControllerTests.swift; path = kmgccc_playerTests/PlaybackOutputGainControllerTests.swift; sourceTree = "<group>"; };
 		C3F000000000000000000102 /* AudioProcessingGlobalsControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioProcessingGlobalsControllerTests.swift; path = kmgccc_playerTests/AudioProcessingGlobalsControllerTests.swift; sourceTree = "<group>"; };
@@ -386,8 +382,6 @@
 		C01000000000000000000001 /* Runtime Resources */ = {
 			isa = PBXGroup;
 			children = (
-				B01000000000000000000001 /* youdowhat.wav */,
-				B01000000000000000000002 /* youdowhatreversed.wav */,
 				B01000000000000000000003 /* AGPL-3.0.txt */,
 				B01000000000000000000004 /* GPL-3.0.txt */,
 				B01000000000000000000005 /* LDDC.txt */,
@@ -398,9 +392,8 @@
 				B0100000000000000000000A /* zh-Hans.lproj */,
 				B0100000000000000000000C /* PLCrashReporter-LICENSE.txt */,
 				B0100000000000000000000D /* LegalDocuments */,
-				B0100000000000000000000E /* zichao-preview.mp4 */,
-				B0100000000000000000000F /* zichao-preview-poster.jpg */,
 				B01000000000000000000010 /* BundledSkins */,
+				B01000000000000000000011 /* SpectrumFrames.bin */,
 			);
 			name = "Runtime Resources";
 			sourceTree = "<group>";
@@ -498,6 +491,7 @@
 				C33000000000000000000011 /* kmgccc_playerTests/NowPlayingPresentationTests.swift */,
 				C34000000000000000000011 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift */,
 				C36000000000000000000011 /* kmgccc_playerTests/TrackRowReuseTests.swift */,
+				C37000000000000000000011 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift */,
 				AA1100000000000000000011 /* kmgccc_playerTests/AudioProgramSupportTests.swift */,
 				DA0000000000000000000011 /* kmgccc_playerTests/PromptSystemTests.swift */,
 				E13300000000000000000011 /* kmgccc_playerTests/PlaylistArtworkRecolorTests.swift */,
@@ -646,8 +640,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				9351198E2F33149A00766A5F /* AMLL in Resources */,
-				A01000000000000000000001 /* youdowhat.wav in Resources */,
-				A01000000000000000000002 /* youdowhatreversed.wav in Resources */,
 				A01000000000000000000003 /* AGPL-3.0.txt in Resources */,
 				A01000000000000000000004 /* GPL-3.0.txt in Resources */,
 				A01000000000000000000005 /* LDDC.txt in Resources */,
@@ -659,9 +651,8 @@
 				A0100000000000000000000B /* Muci.icon in Resources */,
 				A0100000000000000000000C /* PLCrashReporter-LICENSE.txt in Resources */,
 				A0100000000000000000000D /* LegalDocuments in Resources */,
-				A0100000000000000000000E /* zichao-preview.mp4 in Resources */,
-				A0100000000000000000000F /* zichao-preview-poster.jpg in Resources */,
 				A01000000000000000000010 /* BundledSkins in Resources */,
+				A01000000000000000000011 /* SpectrumFrames.bin in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -930,6 +921,7 @@
 				C33000000000000000000001 /* kmgccc_playerTests/NowPlayingPresentationTests.swift in Sources */,
 				C34000000000000000000001 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift in Sources */,
 				C36000000000000000000001 /* kmgccc_playerTests/TrackRowReuseTests.swift in Sources */,
+				C37000000000000000000001 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift in Sources */,
 				AA1100000000000000000012 /* kmgccc_playerTests/AudioProgramSupportTests.swift in Sources */,
 				DA0000000000000000000001 /* kmgccc_playerTests/PromptSystemTests.swift in Sources */,
 				E13300000000000000000001 /* kmgccc_playerTests/PlaylistArtworkRecolorTests.swift in Sources */,

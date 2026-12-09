@@ -42,6 +42,7 @@ EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$CONTENTS/
 [[ -n "$EXECUTABLE" && "$EXECUTABLE" != */* ]] || fail "Invalid CFBundleExecutable"
 require_executable "$CONTENTS/MacOS/$EXECUTABLE" "App executable"
 require_file "$RESOURCES/Assets.car" "Asset catalog"
+require_file "$RESOURCES/SpectrumFrames.bin" "Pre-recorded spectrum frames"
 require_executable "$CONTENTS/Helpers/muci-install-migration" "Install name migration helper"
 require_executable "$RESOURCES/Tools/muci-automation" "Muci automation CLI"
 require_executable "$RESOURCES/Tools/player-automation" "Compatible automation CLI"
@@ -79,7 +80,7 @@ require_file \
   "$RESOURCES/Licenses/MediaRemoteAdapter-BSD-3-Clause.txt" \
   "MediaRemoteAdapter license"
 
-for forbidden_name in .DS_Store .git DerivedData __pycache__ .pytest_cache \
+for forbidden_name in .DS_Store .git .stamp DerivedData __pycache__ .pytest_cache \
   '*.bak' '*.orig' '*.rej' '*.swp' '*.swo' '*~'; do
   if /usr/bin/find "$CONTENTS" -name "$forbidden_name" -print -quit | /usr/bin/grep -q .; then
     fail "Forbidden bundle entry found: $forbidden_name"
@@ -102,6 +103,15 @@ for forbidden_directory in Tests ColorGoldenMaster; do
     fail "Development directory entered the App bundle: $forbidden_directory"
   fi
 done
+
+if [[ -d "$RESOURCES/AudioCodecs" ]]; then
+  require_file "$RESOURCES/AudioCodecs/libkmg_audio.dylib" "Audio codecs bridge library"
+  if /usr/bin/find -E "$RESOURCES/AudioCodecs" -maxdepth 1 -type f \
+      -regex '.*/lib(avcodec|avformat|avutil|swresample)\.[0-9]+\.[0-9]+\.[0-9]+\.dylib' \
+      -print -quit | /usr/bin/grep -q .; then
+    fail "Duplicate full-version FFmpeg dylib entered AudioCodecs bundle."
+  fi
+fi
 
 for text_file in \
   "$CONTENTS/Info.plist" \
