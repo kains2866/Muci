@@ -8,7 +8,6 @@ import Foundation
 /// instruction for doing the same.
 public enum AutomationSkillInstaller {
     public static let skillName = "miuz-automation"
-    private static let legacySkillName = "kmgccc-player-automation"
     private static let legacyExecutableName = "player-automation"
     public static let fallbackBundleIdentifier = "com.kains.miuz"
 
@@ -137,15 +136,12 @@ public enum AutomationSkillInstaller {
     /// Refresh the stable export directory from the App bundle.
     @discardableResult
     public static func syncExport(executableURL: URL) throws -> URL {
-        guard let source = bundledSkillRoot(),
-              let legacySource = bundledSkillRoot(named: legacySkillName) else {
+        guard let source = bundledSkillRoot() else {
             throw InstallError.bundledSkillMissing
         }
         let destination = exportDirectory()
-        let legacyDestination = supportDirectory().appendingPathComponent("skill", isDirectory: true)
         try syncExecutableExport(executableURL: executableURL)
         try publish(at: destination) { try FileManager.default.copyItem(at: source, to: $0) }
-        try publish(at: legacyDestination) { try FileManager.default.copyItem(at: legacySource, to: $0) }
         return destination
     }
 

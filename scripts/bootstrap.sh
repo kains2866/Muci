@@ -58,7 +58,7 @@ source "$ROOT/scripts/lib/common.sh"
 trap bootstrap_cleanup EXIT
 trap 'bootstrap_cleanup; exit 130' INT TERM
 
-PYTHON_BIN="${KMGCCC_ARM_PYTHON:-${LDDC_ARM_PYTHON:-${QQMUSIC_HELPER_ARM_PYTHON:-$(command -v python3.12 || true)}}}"
+PYTHON_BIN="${MIUZ_ARM_PYTHON:-${LDDC_ARM_PYTHON:-${QQMUSIC_HELPER_ARM_PYTHON:-$(command -v python3.12 || true)}}}"
 export PYTHON_BIN
 
 component_selected() {
@@ -80,9 +80,9 @@ check_environment() {
   fi
   if component_selected lddc || component_selected qqmusic-helper; then
     [[ -n "$PYTHON_BIN" && -x "$PYTHON_BIN" ]] \
-      || bootstrap_fail Environment "ARM64 Python 3.12 is unavailable." "Install Python 3.12 or set KMGCCC_ARM_PYTHON."
+      || bootstrap_fail Environment "ARM64 Python 3.12 is unavailable." "Install Python 3.12 or set MIUZ_ARM_PYTHON."
     [[ "$(arch -arm64 "$PYTHON_BIN" -c 'import platform; print(platform.machine())')" == "arm64" ]] \
-      || bootstrap_fail Environment "Python must run as arm64: $PYTHON_BIN" "Set KMGCCC_ARM_PYTHON to an ARM64 Python 3.12 executable."
+      || bootstrap_fail Environment "Python must run as arm64: $PYTHON_BIN" "Set MIUZ_ARM_PYTHON to an ARM64 Python 3.12 executable."
     [[ "$($PYTHON_BIN -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')" == "3.12" ]] \
       || bootstrap_fail Environment "Python 3.12 is required: $PYTHON_BIN"
   fi

@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PACKAGE_ROOT="$REPO_ROOT/Dependencies/PlayerAutomation"
-SMOKE_SCRATCH="${PLAYER_AUTOMATION_SMOKE_SCRATCH:-${TMPDIR:-/tmp}/kmgccc-player-automation-mcp-smoke}"
+SMOKE_SCRATCH="${PLAYER_AUTOMATION_SMOKE_SCRATCH:-${TMPDIR:-/tmp}/miuz-automation-mcp-smoke}"
 MCP_TIMEOUT="${PLAYER_AUTOMATION_MCP_TIMEOUT:-15}"
 MCP_BIN="${PLAYER_AUTOMATION_BIN:-}"
 
@@ -45,16 +45,16 @@ modern_resources="{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/list\",\"
 modern_call="{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"name\":\"system.info\",\"arguments\":{}}}"
 
 discover_result="$(request "$modern_discover")"
-assert_jq "modern discovery" "$discover_result" '.jsonrpc == "2.0" and .result.capabilities.tools and (._meta["io.modelcontextprotocol/serverInfo"] | .name == "kmgccc_player" and .title == "miuz")'
+assert_jq "modern discovery" "$discover_result" '.jsonrpc == "2.0" and .result.capabilities.tools and (._meta["io.modelcontextprotocol/serverInfo"] | .name == "miuz" and .title == "miuz")'
 alias_discover_result="$(request "$modern_discover" "$MUCI_BIN")"
 [[ "$(jq -cS . <<< "$discover_result")" == "$(jq -cS . <<< "$alias_discover_result")" ]]
 printf 'pass: both CLI names expose the same MCP discovery\n'
 
 tools_result="$(request "$modern_tools")"
 assert_jq "modern tools/list" "$tools_result" '.result.tools | length >= 40'
-assert_jq "job annotations" "$tools_result" '(.result.tools[] | select(.name == "source.refresh") | .annotations["x-kmgccc-supports-jobs"]) == true'
+assert_jq "job annotations" "$tools_result" '(.result.tools[] | select(.name == "source.refresh") | .annotations["x-miuz-supports-jobs"]) == true'
 
-assert_jq "audio import contract" "$tools_result" '(.result.tools[] | select(.name == "library.import") | .annotations["x-kmgccc-supports-jobs"] == true and .inputSchema.required == ["filePaths"] and .inputSchema.properties.targetPlaylistID.type == "string")'
+assert_jq "audio import contract" "$tools_result" '(.result.tools[] | select(.name == "library.import") | .annotations["x-miuz-supports-jobs"] == true and .inputSchema.required == ["filePaths"] and .inputSchema.properties.targetPlaylistID.type == "string")'
 
 dsp_tools='["dsp.schema","dsp.state","dsp.load","dsp.validate","dsp.patch","dsp.wait",
   "dsp.presets.list","dsp.presets.get","dsp.presets.save","dsp.presets.select","dsp.presets.rename",
@@ -107,7 +107,7 @@ legacy_result="$(
 )"
 legacy_initialize_result="$(jq -s 'map(select(.id == 10))[0]' <<<"$legacy_result")"
 legacy_ping_result="$(jq -s 'map(select(.id == 11))[0]' <<<"$legacy_result")"
-assert_jq "legacy initialize" "$legacy_initialize_result" '.result.protocolVersion == "2025-11-25" and .result.serverInfo.name == "kmgccc_player" and .result.serverInfo.title == "miuz"'
+assert_jq "legacy initialize" "$legacy_initialize_result" '.result.protocolVersion == "2025-11-25" and .result.serverInfo.name == "miuz" and .result.serverInfo.title == "miuz"'
 assert_jq "legacy ping" "$legacy_ping_result" '.result != null and .error == null'
 
 printf 'MCP stdio smoke passed.\n'

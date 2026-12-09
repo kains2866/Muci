@@ -1,0 +1,899 @@
+import Foundation
+@testable import miuz
+import XCTest
+
+private final class SidecarWriteSpy: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [UUID: Int] = [:]
+    var failingIDs: Set<UUID> = []
+
+    func write(_ track: Track) -> Bool {
+        lock.withLock { counts[track.id, default: 0] += 1 }
+        return !failingIDs.contains(track.id)
+    }
+
+    func count(for id: UUID) -> Int { lock.withLock { counts[id, default: 0] } }
+}
+
+@MainActor
+final class RepositoryImportCommitTests: XCTestCase {
+    func testReloadRescansWhenImportCommitsAfterItsDiskSnapshot() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let gate = SuspendedLibraryScan()
+        let repository = SwiftDataLibraryRepository(
+            libraryService: fixture.libraryService,
+            scanLibrary: { await gate.scan(paths: $0) }
+        )
+        let reload = Task { await repository.reloadFromLibrary() }
+        await gate.waitForFirstScan()
+        let imported = makeTrack(title: "New song", root: fixture.paths.rootURL)
+        let committed = await repository.commitImportedTracks([imported])
+        XCTAssertEqual(committed.persistedTrackIDs, [imported.id])
+        await gate.resume()
+        await reload.value
+
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertEqual(tracks.map(\.id), [imported.id])
+    }
+
+    func testReloadRescansWhenTrackIsDeletedAfterItsDiskSnapshot() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let gate = SuspendedLibraryScan()
+        let repository = SwiftDataLibraryRepository(
+            libraryService: fixture.libraryService,
+            scanLibrary: { await gate.scan(paths: $0) }
+        )
+        let track = makeTrack(title: "Removed song", root: fixture.paths.rootURL)
+        _ = await repository.commitImportedTracks([track])
+        let reload = Task { await repository.reloadFromLibrary() }
+        await gate.waitForFirstScan()
+        try await repository.deleteTrack(track)
+        await gate.resume()
+        await reload.value
+
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertTrue(tracks.isEmpty)
+    }
+
+    func testRepeatedCommitKeepsOneRuntimeInstancePerTrackID() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        let original = makeTrack(title: "Song", root: fixture.paths.rootURL)
+        _ = await repository.commitImportedTracks([original])
+        let copy = makeTrack(title: "Song", root: fixture.paths.rootURL, id: original.id)
+
+        let result = await repository.commitImportedTracks([copy])
+
+        XCTAssertEqual(result.persistedTrackIDs, [original.id])
+        let tracks = await repository.fetchTracks(ids: [original.id])
+        XCTAssertEqual(tracks.count, 1)
+        XCTAssertTrue(tracks.first === original)
+    }
+
+    func testSingleTrackEditReprojectsOldAndNewCollections() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let moved = makeTrack(title: "Moved", root: fixture.paths.rootURL)
+        moved.artist = "Previous Artist"
+        moved.album = "Previous Album"
+        let untouched = makeTrack(title: "Untouched", root: fixture.paths.rootURL)
+        untouched.artist = "Other Artist"
+        untouched.album = "Other Album"
+        let imported = await repository.commitImportedTracks([moved, untouched])
+        XCTAssertEqual(imported.persistedTrackIDs.count, 2)
+        let oldEntries = await repository.fetchAlbumEntries()
+        let untouchedID = try XCTUnwrap(oldEntries.first { $0.displayTitle == "Other Album" }).id
+
+        moved.artist = "New Artist"
+        moved.album = "New Album"
+        let saved = await repository.persistTrackMetaOnly([moved], reason: "testCollectionMove")
+        XCTAssertEqual(saved.persistedTrackIDs, [moved.id])
+
+        let albums = await repository.fetchAlbumEntries()
+        let artists = await repository.fetchArtistEntries()
+        XCTAssertEqual(albums.first { $0.displayTitle == "New Album" }?.trackCount, 1)
+        XCTAssertEqual(albums.first { $0.displayTitle == "Other Album" }?.id, untouchedID)
+        XCTAssertFalse(albums.contains { $0.displayTitle == "Previous Album" && $0.trackCount != 0 })
+        XCTAssertEqual(artists.first { $0.displayName == "New Artist" }?.trackCount, 1)
+        XCTAssertFalse(artists.contains { $0.displayName == "Previous Artist" && $0.trackCount != 0 })
+    }
+
+    func testCollaborationCreditEditAndRebuildKeepTrackAndRetireCompositeArtist() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let unresolved = makeTrack(title: "Legacy collaboration", root: fixture.root)
+        unresolved.artist = "BIGBANG & 2NE1"
+        unresolved.artistCredits = TrackCredit.fallback(for: unresolved.artist)
+        unresolved.album = "Legacy release"
+        let structured = makeTrack(title: "Structured collaboration", root: fixture.root)
+        structured.artist = unresolved.artist
+        structured.artistCredits = TrackCredit.fromNCMArtists([["BIGBANG", "1"], ["2NE1", "2"]])
+        structured.album = "Structured release"
+        let group = makeTrack(title: "Group track", root: fixture.root)
+        group.artist = "Simon & Garfunkel"
+        group.artistCredits = [TrackCredit(displayName: group.artist)]
+        let legacyComma = makeTrack(title: "Legacy comma credits", root: fixture.root)
+        legacyComma.artist = "BIGBANG, 2NE1"
+        legacyComma.artistCredits = TrackCredit.fallback(for: legacyComma.artist)
+        let tracks = [unresolved, structured, group, legacyComma]
+        let imported = await repository.commitImportedTracks(tracks)
+        XCTAssertEqual(Set(imported.persistedTrackIDs), Set(tracks.map(\.id)))
+        let initialEntries = await repository.fetchArtistEntries()
+        let compositeKey = LibraryNormalization.normalizeArtist(unresolved.artist)
+        var composite = try XCTUnwrap(initialEntries.first { $0.canonicalName == compositeKey })
+        XCTAssertEqual(composite.trackCount, 1)
+        XCTAssertEqual(initialEntries.first { $0.canonicalName == "bigbang" }?.trackCount, 2)
+        XCTAssertEqual(initialEntries.first { $0.canonicalName == "2ne1" }?.trackCount, 2)
+        composite.description = "Keep this description"
+        composite.manuallyEditedFields = ["description", "artwork"]
+        composite.artworkFileName = "artwork.png"
+        let artwork = Data("saved artwork".utf8)
+        composite.artworkData = artwork
+        let storedComposite = try await repository.updateArtistEntry(composite)
+        let artworkURL = try XCTUnwrap(storedComposite.artworkFileURL)
+        let originalAlbumKey = unresolved.albumGroupKey
+        let playlist = try await repository.createPlaylist(name: "Keep membership")
+        try await repository.replacePlaylistTracks([unresolved], in: playlist, itemAddedAt: [:])
+
+        TrackCredit.applyPerformerEdit(["BIGBANG", "2NE1", "2NE1"], to: unresolved)
+        let saved = await repository.persistTrackMetaOnly([unresolved], reason: "testCollaborationCredits")
+        XCTAssertEqual(saved.persistedTrackIDs, [unresolved.id])
+
+        func verifyProjection() async throws {
+            let sections = await repository.fetchArtistSections()
+            let counts = Dictionary(uniqueKeysWithValues: sections.map { ($0.key, $0.trackCount) })
+            XCTAssertEqual(counts, ["bigbang": 3, "2ne1": 3, "simon & garfunkel": 1])
+            let persistedTracks = await repository.fetchTracks(in: nil)
+            XCTAssertEqual(Set(persistedTracks.map(\.id)), Set(tracks.map(\.id)))
+            let track = try XCTUnwrap(persistedTracks.first { $0.id == unresolved.id })
+            XCTAssertEqual(track.artist, "BIGBANG & 2NE1")
+            XCTAssertEqual(track.albumGroupKey, originalAlbumKey)
+            XCTAssertEqual(track.mediaLocator, unresolved.mediaLocator)
+            let playlists = await repository.fetchPlaylists()
+            XCTAssertEqual(playlists.first { $0.id == playlist.id }?.tracks.map(\.id), [track.id])
+            let entries = await repository.fetchArtistEntries()
+            let retired = try XCTUnwrap(entries.first { $0.id == composite.id })
+            XCTAssertTrue(retired.isSupersededCredit)
+            XCTAssertTrue(retired.isOrphaned)
+            XCTAssertEqual(retired.description, composite.description)
+            XCTAssertEqual(try Data(contentsOf: artworkURL), artwork)
+        }
+
+        try await verifyProjection()
+        let rebuilt = await repository.clearIndexCacheAndRebuild()
+        XCTAssertEqual(rebuilt, .loaded)
+        try await verifyProjection()
+    }
+
+    func testSameTitleLiveSidecarsSurviveCollaborationMembershipInEitherOrder() throws {
+        for collaborationFirst in [true, false] {
+            let fixture = try RepositoryFixture()
+            defer { fixture.cleanup() }
+            let tracks = ["A & B", "A & B", "B", "B"].enumerated().map { index, artist in
+                let track = makeTrack(title: "Song \(index)", root: fixture.root)
+                track.artist = artist
+                track.artistCredits = TrackCredit.fallback(for: artist)
+                track.album = "Shared Title"
+                return track
+            }
+            let before = LibraryNormalization.buildAlbumGrouping(tracks: tracks)
+            let collaboration = try XCTUnwrap(before.sections.first { $0.artistCanonicalName == "a & b" })
+            let solo = try XCTUnwrap(before.sections.first { $0.artistCanonicalName == "b" })
+            let sync = LibraryMetadataSync()
+            for track in tracks {
+                track.albumGroupKey = try XCTUnwrap(before.albumKeyByTrackID[track.id])
+            }
+            let initial = try sync.sync(
+                derivedArtists: [],
+                derivedAlbums: [collaboration, solo],
+                allTracks: tracks,
+                artistSidecars: [],
+                albumSidecars: [],
+                libraryService: fixture.libraryService
+            )
+            for (index, entry) in initial.albums.enumerated() {
+                var sidecar = try XCTUnwrap(fixture.libraryService.loadAlbumSidecar(albumID: entry.id))
+                sidecar.description = "Description \(index)"
+                sidecar.year = 2000 + index
+                sidecar.artworkFileName = "artwork.png"
+                sidecar.manuallyEditedFields = ["description", "year", "artwork"]
+                sidecar.updatedAt = Date(timeIntervalSince1970: Double(index))
+                try fixture.libraryService.writeAlbumSidecar(sidecar, artworkData: Data("Artwork \(index)".utf8))
+            }
+
+            TrackCredit.applyPerformerEdit(["A", "B"], to: tracks[0])
+            let previous = LibraryMetadataEditSnapshot(tracks[0])
+            TrackCredit.applyDisplayArtistEdit("a & b", to: tracks[0])
+            tracks[0].recordManualMetadataEdits(since: previous)
+            let after = LibraryNormalization.buildAlbumGrouping(tracks: tracks)
+            XCTAssertEqual(after.albumKeyByTrackID, before.albumKeyByTrackID)
+            let updated = try XCTUnwrap(after.sections.first { $0.key == collaboration.key })
+            XCTAssertTrue(updated.memberArtistCanonicalNames.contains("b"))
+            let sections = collaborationFirst ? [updated, solo] : [solo, updated]
+            let refreshed = try sync.sync(
+                derivedArtists: [],
+                derivedAlbums: sections,
+                allTracks: tracks,
+                artistSidecars: [],
+                albumSidecars: fixture.libraryService.loadAlbumSidecarsFromDisk(),
+                libraryService: fixture.libraryService
+            )
+
+            let reloaded = fixture.libraryService.loadAlbumSidecarsFromDisk()
+            XCTAssertEqual(reloaded.count, 2)
+            for (index, entry) in initial.albums.enumerated() {
+                XCTAssertEqual(refreshed.albums.first { $0.canonicalKey == entry.canonicalKey }?.id, entry.id)
+                let stored = try XCTUnwrap(reloaded.first { $0.sidecar.id == entry.id })
+                XCTAssertEqual(stored.sidecar.canonicalKey, entry.canonicalKey)
+                XCTAssertEqual(stored.sidecar.description, "Description \(index)")
+                XCTAssertEqual(stored.sidecar.year, 2000 + index)
+                XCTAssertEqual(stored.sidecar.manuallyEditedFields, ["description", "year", "artwork"])
+                let artwork = try XCTUnwrap(stored.sidecar.artworkFileName)
+                XCTAssertEqual(try Data(contentsOf: stored.folderURL.appendingPathComponent(artwork)), Data("Artwork \(index)".utf8))
+            }
+        }
+    }
+
+    func testArtistRenameMigratesOnlyExistingPerformerBaselinesAcrossReload() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let edited = makeTrack(title: "Confirmed", root: fixture.root)
+        let unedited = makeTrack(title: "Imported", root: fixture.root)
+        let otherTracks = [makeTrack(title: "First other", root: fixture.root), makeTrack(title: "Second other", root: fixture.root)]
+        for track in [edited, unedited] {
+            track.artist = "A & B"
+            track.artistCredits = TrackCredit.fromNCMArtists([["A"], ["B"]])
+        }
+        for track in otherTracks {
+            track.artist = "C"
+            track.artistCredits = TrackCredit.fallback(for: track.artist)
+        }
+        let tracks = [edited, unedited] + otherTracks
+        tracks.forEach { $0.album = "Shared Title" }
+        edited.title = "Manual title"
+        edited.userMetadataOverride = UserMetadataOverride(
+            title: edited.title,
+            manuallyEditedFields: ["title"],
+            editedAt: Date()
+        )
+        TrackCredit.applyPerformerEdit(["B"], to: edited)
+        XCTAssertEqual(edited.userMetadataOverride?.artistCreditAlbumBaseline?.clusterKey, "a")
+        let imported = await repository.commitImportedTracks(tracks)
+        XCTAssertEqual(Set(imported.persistedTrackIDs), Set(tracks.map(\.id)))
+        let oldKey = edited.albumGroupKey
+        XCTAssertEqual(oldKey, unedited.albumGroupKey)
+        let albums = await repository.fetchAlbumEntries()
+        let albumID = try XCTUnwrap(albums.first { $0.canonicalKey == oldKey }).id
+        let artists = await repository.fetchArtistEntries()
+        let original = try XCTUnwrap(artists.first { $0.canonicalName == "a" })
+        var renamed = original
+        renamed.displayName = "Renamed A"
+        try await repository.applyArtistEdits(original: original, updated: renamed)
+
+        let expectedKey = LibraryNormalization.renamedArtistAlbumKey(existingKey: oldKey, newArtistCanonicalName: "renamed a")
+        XCTAssertNotEqual(expectedKey, oldKey)
+        XCTAssertEqual(edited.albumGroupKey, expectedKey)
+        XCTAssertEqual(unedited.albumGroupKey, expectedKey)
+        let reloaded = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let load = await reloaded.reloadFromLibrary()
+        XCTAssertEqual(load, .loaded)
+        let fetched = await reloaded.fetchTracks(ids: [edited.id, unedited.id])
+        let storedEdited = try XCTUnwrap(fetched.first { $0.id == edited.id })
+        let storedUnedited = try XCTUnwrap(fetched.first { $0.id == unedited.id })
+        XCTAssertEqual(storedEdited.albumGroupKey, expectedKey)
+        XCTAssertEqual(storedUnedited.albumGroupKey, expectedKey)
+        XCTAssertEqual(storedEdited.artist, "A & B")
+        XCTAssertEqual(storedUnedited.artist, "A & B")
+        XCTAssertEqual(storedUnedited.artistCredits.map(\.canonicalName), ["renamed a", "b"])
+        XCTAssertNil(storedUnedited.userMetadataOverride?.artistCreditAlbumBaseline)
+        XCTAssertEqual(storedEdited.userMetadataOverride?.artistCreditAlbumBaseline, TrackCreditAlbumBaseline(
+            rawArtist: "A & B",
+            clusterKey: "renamed a",
+            displayName: "Renamed A"
+        ))
+        XCTAssertEqual(storedEdited.userMetadataOverride?.title, "Manual title")
+        XCTAssertEqual(storedEdited.userMetadataOverride?.manuallyEditedFields, ["title", "artistCredits"])
+        let storedAlbums = await reloaded.fetchAlbumEntries()
+        XCTAssertEqual(storedAlbums.first { $0.canonicalKey == expectedKey }?.id, albumID)
+    }
+
+    func testIncompleteReloadRetainsTracksPlaylistManifestAndSearch() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let index = LibrarySearchIndex(paths: fixture.paths)
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService, searchIndex: index)
+        let damaged = makeTrack(title: "Quartz", root: fixture.paths.rootURL)
+        let healthy = makeTrack(title: "Granite", root: fixture.paths.rootURL)
+        let committed = await repository.commitImportedTracks([damaged, healthy])
+        XCTAssertEqual(Set(committed.persistedTrackIDs), Set([damaged.id, healthy.id]))
+        let playlist = try await repository.createPlaylist(name: "Minerals")
+        try await repository.replacePlaylistTracks([damaged], in: playlist, itemAddedAt: [:])
+        let successfulLoad = await repository.reloadFromLibrary()
+        XCTAssertEqual(successfulLoad, .loaded)
+        let initialHits = await index.search(query: "Quartz")
+        XCTAssertEqual(initialHits.map(\.trackID), [damaged.id])
+
+        let manifestURL = fixture.paths.libraryScanManifestURL
+        let acceptedManifest = try Data(contentsOf: manifestURL)
+        let metaURL = fixture.paths.trackMetaURL(for: damaged.id)
+        let originalMeta = try Data(contentsOf: metaURL)
+        try Data("{broken".utf8).write(to: metaURL, options: .atomic)
+
+        let reload = await repository.reloadFromLibrary()
+        XCTAssertEqual(reload, .incomplete(.unreadableRecords(1)))
+        let rebuild = await repository.clearIndexCacheAndRebuild()
+        XCTAssertEqual(rebuild, reload)
+        let coldRepository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        let coldLoad = await coldRepository.reloadFromLibrary()
+        XCTAssertEqual(coldLoad, reload)
+        let coldTracks = await coldRepository.fetchTracks(in: nil)
+        XCTAssertTrue(coldTracks.isEmpty)
+
+        let tracks = await repository.fetchTracks(in: nil)
+        let playlists = await repository.fetchPlaylists()
+        let hits = await index.search(query: "Quartz")
+        XCTAssertEqual(Set(tracks.map(\.id)), Set([damaged.id, healthy.id]))
+        XCTAssertEqual(playlists.first?.tracks.map(\.id), [damaged.id])
+        XCTAssertEqual(hits.map(\.trackID), [damaged.id])
+        XCTAssertEqual(try Data(contentsOf: manifestURL), acceptedManifest)
+
+        try originalMeta.write(to: metaURL, options: .atomic)
+        let playlistURL = fixture.paths.playlistURL(for: playlist.id)
+        let originalPlaylist = try Data(contentsOf: playlistURL)
+        try Data("{broken".utf8).write(to: playlistURL, options: .atomic)
+        let playlistFailure = await repository.reloadFromLibrary()
+        XCTAssertEqual(playlistFailure, .incomplete(.unreadableRecords(1)))
+        XCTAssertEqual(try Data(contentsOf: manifestURL), acceptedManifest)
+        try originalPlaylist.write(to: playlistURL, options: .atomic)
+        let recovered = await repository.reloadFromLibrary()
+        XCTAssertEqual(recovered, .loaded)
+        XCTAssertNil(repository.lastScanFailure)
+        await index.close()
+    }
+
+    func testUnavailableTracksDirectoryDiffersFromConfirmedEmptyLibrary() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let index = LibrarySearchIndex(paths: fixture.paths)
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService, searchIndex: index)
+        let track = makeTrack(title: "Quartz", root: fixture.paths.rootURL)
+        _ = await repository.commitImportedTracks([track])
+        let successfulLoad = await repository.reloadFromLibrary()
+        XCTAssertEqual(successfulLoad, .loaded)
+        _ = await index.search(query: "Quartz")
+
+        let tracksRoot = fixture.paths.tracksRootURL
+        let offlineDirectory = fixture.root.appendingPathComponent("offline-tracks", isDirectory: true)
+        try FileManager.default.moveItem(at: tracksRoot, to: offlineDirectory)
+        let failedLoad = await repository.reloadFromLibrary()
+        let retained = await repository.fetchTracks(in: nil)
+        XCTAssertEqual(failedLoad, .incomplete(.unavailable))
+        XCTAssertEqual(retained.map(\.id), [track.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tracksRoot.path))
+
+        try FileManager.default.moveItem(at: offlineDirectory, to: tracksRoot)
+        try FileManager.default.removeItem(at: fixture.paths.trackFolderURL(for: track.id))
+        let emptyLoad = await repository.reloadFromLibrary()
+        let remaining = await repository.fetchTracks(in: nil)
+        let emptyHits = await index.search(query: "Quartz")
+        XCTAssertEqual(emptyLoad, .loaded)
+        XCTAssertTrue(remaining.isEmpty)
+        XCTAssertTrue(emptyHits.isEmpty)
+        await index.close()
+    }
+
+    func testDuplicateCommitInputWritesAndAttachesOnce() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let spy = SidecarWriteSpy()
+        let repository = fixture.makeRepository(importWriter: { track, _ in spy.write(track) })
+        let track = makeTrack(title: "Song", root: fixture.paths.rootURL)
+
+        let result = await repository.commitImportedTracks([track, track])
+
+        XCTAssertEqual(result.persistedTrackIDs, [track.id])
+        XCTAssertEqual(spy.count(for: track.id), 1)
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertEqual(tracks.map(\.id), [track.id])
+    }
+
+    func testTrackPublishedDuringVisibilityGateIsNotAttachedAgain() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        let imported = makeTrack(title: "Song", root: fixture.paths.rootURL)
+        let published = makeTrack(title: "Song", root: fixture.paths.rootURL, id: imported.id)
+
+        let result = await repository.commitImportedTracks([imported]) { ids in
+            await repository.addTrack(published)
+            return Set(ids)
+        }
+
+        XCTAssertEqual(result.persistedTrackIDs, [imported.id])
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertEqual(tracks.count, 1)
+        XCTAssertTrue(tracks.first === published)
+    }
+
+    func testCommitWritesEachSidecarOnceAndAttachesOnlySuccessfulTracks() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let spy = SidecarWriteSpy()
+        let success = makeTrack(title: "Success", root: fixture.paths.rootURL)
+        let failure = makeTrack(title: "Failure", root: fixture.paths.rootURL)
+        spy.failingIDs = [failure.id]
+        let repository = fixture.makeRepository(importWriter: { track, _ in spy.write(track) })
+
+        let result = await repository.commitImportedTracks([success, failure])
+
+        XCTAssertEqual(result.persistedTrackIDs, [success.id])
+        XCTAssertEqual(result.failedTrackIDs, [failure.id])
+        XCTAssertEqual(spy.count(for: success.id), 1)
+        XCTAssertEqual(spy.count(for: failure.id), 1)
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertEqual(tracks.map(\.id), [success.id])
+    }
+
+    func testFailedMembershipMergeLeavesRuntimeLocatorAndPlaylistUntouched() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let sourceID = UUID()
+        let original = miuz.ReferencedFileLocator(
+            fileBookmarkData: Data("old".utf8),
+            sourceMemberships: [],
+            lastKnownPath: "/old",
+            fingerprint: .init(fileSize: 1, modifiedAt: 1)
+        )
+        let track = makeTrack(title: "Existing", root: fixture.paths.rootURL, locator: original)
+        let repository = fixture.makeRepository(
+            importWriter: { _, _ in true },
+            locatorWriter: { _, _, _, _ in false }
+        )
+        _ = await repository.commitImportedTracks([track])
+        let playlist = try await repository.createPlaylist(name: "Playlist")
+        let incoming = miuz.ReferencedFileLocator(
+            fileBookmarkData: Data("new".utf8),
+            sourceMemberships: [.init(sourceID: sourceID, relativePath: "song.mp3")],
+            primarySourceID: sourceID,
+            lastKnownPath: "/new",
+            fingerprint: .init(fileSize: 1, modifiedAt: 1)
+        )
+
+        do {
+            try await repository.mergeReferencedLocator(incoming, into: track)
+            XCTFail("Expected sidecar failure")
+        } catch {}
+
+        XCTAssertEqual(track.mediaLocator, .referenced(original))
+        XCTAssertTrue(playlist.tracks.isEmpty)
+    }
+
+    func testSuccessfulMembershipMergeClearsStaleMissingAvailability() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let sourceID = UUID()
+        let original = miuz.ReferencedFileLocator(
+            fileBookmarkData: Data("old".utf8),
+            sourceMemberships: [],
+            lastKnownPath: "/old",
+            fingerprint: .init(fileSize: 1, modifiedAt: 1)
+        )
+        let track = Track(
+            title: "Existing",
+            fileBookmarkData: original.fileBookmarkData,
+            mediaLocator: .referenced(original),
+            availability: .missing,
+            libraryRootSnapshot: fixture.paths.rootURL.path
+        )
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        _ = await repository.commitImportedTracks([track])
+
+        let incoming = miuz.ReferencedFileLocator(
+            fileBookmarkData: Data("new".utf8),
+            sourceMemberships: [.init(sourceID: sourceID, relativePath: "song.mp3")],
+            primarySourceID: sourceID,
+            lastKnownPath: "/new",
+            fingerprint: .init(fileSize: 1, modifiedAt: 2)
+        )
+
+        try await repository.mergeReferencedLocator(incoming, into: track)
+
+        XCTAssertEqual(track.availability, .available)
+        XCTAssertTrue(track.isPlayable)
+        XCTAssertEqual(track.mediaLocator.referencedFile?.lastKnownPath, "/new")
+    }
+
+    func testPlaylistCreationFailureDoesNotPublishRuntimePlaylist() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        try FileManager.default.removeItem(at: fixture.paths.playlistsRootURL)
+        try Data("not-a-directory".utf8).write(to: fixture.paths.playlistsRootURL)
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+
+        do {
+            _ = try await repository.createPlaylist(name: "Must Fail")
+            XCTFail("expected typed playlist persistence failure")
+        } catch let error as LibraryPlaylistPersistenceError {
+            guard case .writeFailed = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+
+        let playlists = await repository.fetchPlaylists()
+        XCTAssertTrue(playlists.isEmpty)
+    }
+
+    func testPlaylistUpdateFailureKeepsRuntimeAndDiskSnapshotUnchanged() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        let playlist = try await repository.createPlaylist(name: "Original")
+        let originalSidecar = try XCTUnwrap(
+            fixture.libraryService.loadPlaylistSidecar(playlistID: playlist.id)
+        )
+
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500],
+            ofItemAtPath: fixture.paths.playlistsRootURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700],
+                ofItemAtPath: fixture.paths.playlistsRootURL.path
+            )
+        }
+
+        do {
+            try await repository.renamePlaylist(playlist, name: "Lost Rename")
+            XCTFail("expected typed playlist persistence failure")
+        } catch let error as LibraryPlaylistPersistenceError {
+            guard case .writeFailed = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+
+        XCTAssertEqual(playlist.name, "Original")
+        let persisted = try XCTUnwrap(
+            fixture.libraryService.loadPlaylistSidecar(playlistID: playlist.id)
+        )
+        XCTAssertEqual(persisted.name, originalSidecar.name)
+    }
+
+    func testPlaylistMembershipWriteFailureKeepsRuntimeAndDiskSnapshotUnchanged() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        let playlist = try await repository.createPlaylist(name: "Membership")
+        let track = makeTrack(title: "Must Not Appear", root: fixture.paths.rootURL)
+
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500],
+            ofItemAtPath: fixture.paths.playlistsRootURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700],
+                ofItemAtPath: fixture.paths.playlistsRootURL.path
+            )
+        }
+
+        do {
+            try await repository.addTracks([track], to: playlist)
+            XCTFail("expected typed playlist persistence failure")
+        } catch let error as LibraryPlaylistPersistenceError {
+            guard case .writeFailed = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+
+        XCTAssertTrue(playlist.tracks.isEmpty)
+        let persisted = try XCTUnwrap(
+            fixture.libraryService.loadPlaylistSidecar(playlistID: playlist.id)
+        )
+        XCTAssertTrue(persisted.items.isEmpty)
+    }
+
+    func testPlaylistSnapshotReplacementRestoresOrderAndOriginalDates() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        let playlist = try await repository.createPlaylist(name: "Rollback")
+        let first = makeTrack(title: "First", root: fixture.paths.rootURL)
+        let second = makeTrack(title: "Second", root: fixture.paths.rootURL)
+        try await repository.addTracks([first, second], to: playlist)
+        let originalDateMap = await repository.fetchPlaylistItemAddedAtMap()
+        let originalDates = try XCTUnwrap(originalDateMap[playlist.id])
+
+        try await repository.removeTracks([first], from: playlist)
+        try await repository.replacePlaylistTracks(
+            [first, second],
+            in: playlist,
+            itemAddedAt: originalDates
+        )
+
+        XCTAssertEqual(playlist.tracks.map(\.id), [first.id, second.id])
+        let restoredDateMap = await repository.fetchPlaylistItemAddedAtMap()
+        XCTAssertEqual(restoredDateMap[playlist.id], originalDates)
+        let persisted = try XCTUnwrap(
+            fixture.libraryService.loadPlaylistSidecar(playlistID: playlist.id)
+        )
+        XCTAssertEqual(persisted.items.map(\.trackID), [first.id, second.id])
+        for item in persisted.items {
+            XCTAssertEqual(
+                item.addedAt.timeIntervalSince1970,
+                try XCTUnwrap(originalDates[item.trackID]).timeIntervalSince1970,
+                accuracy: 1
+            )
+        }
+    }
+
+    func testPlaylistDeleteFailureKeepsRuntimeAndDiskSnapshotUnchanged() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let repository = fixture.makeRepository(importWriter: { _, _ in true })
+        let playlist = try await repository.createPlaylist(name: "Keep Me")
+
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500],
+            ofItemAtPath: fixture.paths.playlistsRootURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700],
+                ofItemAtPath: fixture.paths.playlistsRootURL.path
+            )
+        }
+
+        do {
+            try await repository.deletePlaylist(playlist)
+            XCTFail("expected typed playlist persistence failure")
+        } catch let error as LibraryPlaylistPersistenceError {
+            guard case .deleteFailed = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+
+        let playlists = await repository.fetchPlaylists()
+        XCTAssertEqual(playlists.map(\.id), [playlist.id])
+        XCTAssertNotNil(fixture.libraryService.loadPlaylistSidecar(playlistID: playlist.id))
+    }
+
+    func testMembershipPersistenceFailureRestoresActorState() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+        let store = ReferencedPlaylistMembershipStore(paths: fixture.paths)
+        let playlistID = UUID()
+        let existingTrackID = UUID()
+        let rejectedTrackID = UUID()
+        try await store.recordSourceContribution(
+            playlistID: playlistID,
+            trackID: existingTrackID,
+            bindingIDs: [UUID()]
+        )
+
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500],
+            ofItemAtPath: fixture.paths.sourcesRootURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700],
+                ofItemAtPath: fixture.paths.sourcesRootURL.path
+            )
+        }
+
+        do {
+            try await store.recordManualAddition(
+                playlistID: playlistID,
+                trackIDs: [rejectedTrackID]
+            )
+            XCTFail("expected membership persistence failure")
+        } catch {}
+
+        let inMemoryTrackIDs = Set(try await store.loadAll().map(\.trackID))
+        XCTAssertEqual(inMemoryTrackIDs, [existingTrackID])
+    }
+
+    func testNewerSchemaTrackIsReportedAsNewerAndNeverTreatedAsDamaged() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+
+        let trackID = UUID()
+        try FileManager.default.createDirectory(
+            at: fixture.paths.trackFolderURL(for: trackID),
+            withIntermediateDirectories: true
+        )
+        let sidecar = miuz.TrackSidecar(
+            id: trackID,
+            title: "Future",
+            artist: "Artist",
+            album: "Album",
+            duration: 1,
+            addedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            importedAt: nil,
+            lyricsTimeOffsetMs: nil,
+            originalFilePath: nil,
+            audioFileName: "audio.flac",
+            artworkFileName: nil,
+            lyricsFileName: nil,
+            lyricsType: nil,
+            ttmlLyricsFileName: nil,
+            ncmSourcePath: nil,
+            mediaLocator: .managed(libraryRelativePath: "Tracks/\(trackID.uuidString)/audio.flac")
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try encoder.encode(sidecar)) as? [String: Any]
+        )
+        object["schemaVersion"] = miuz.TrackSidecar.currentSchemaVersion + 1
+        try JSONSerialization.data(withJSONObject: object).write(
+            to: fixture.paths.trackMetaURL(for: trackID)
+        )
+
+        let snapshot = await Task.detached {
+            LibraryDiskScanner(paths: fixture.paths).scanAll()
+        }.value
+        XCTAssertEqual(snapshot.newerSchemaTrackCount, 1)
+        XCTAssertNil(snapshot.failure)
+        XCTAssertTrue(snapshot.trackMetas.isEmpty)
+
+        let repository = SwiftDataLibraryRepository(libraryService: fixture.libraryService)
+        await repository.reloadFromLibrary()
+        XCTAssertEqual(repository.newerSchemaTrackCount, 1)
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertTrue(tracks.isEmpty)
+    }
+
+    func testUnchangedMetadataSyncDoesNotOpenMaintenanceTransaction() async throws {
+        let fixture = try RepositoryFixture()
+        defer { fixture.cleanup() }
+
+        let trackID = UUID()
+        let folder = fixture.paths.trackFolderURL(for: trackID)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent("audio.flac"))
+        let sidecar = miuz.TrackSidecar(
+            id: trackID,
+            title: "Song",
+            artist: "Artist",
+            album: "Album",
+            duration: 1,
+            addedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            importedAt: nil,
+            lyricsTimeOffsetMs: nil,
+            originalFilePath: nil,
+            audioFileName: "audio.flac",
+            artworkFileName: nil,
+            lyricsFileName: nil,
+            lyricsType: nil,
+            ttmlLyricsFileName: nil,
+            ncmSourcePath: nil,
+            mediaLocator: .managed(libraryRelativePath: "Tracks/\(trackID.uuidString)/audio.flac")
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(sidecar).write(to: fixture.paths.trackMetaURL(for: trackID))
+
+        let libraryID = UUID()
+        let journal = LibraryMutationJournal(paths: fixture.paths, libraryID: libraryID)
+        let coordinator = LibraryMutationCoordinator(
+            libraryID: libraryID,
+            sessionGeneration: 1,
+            journal: journal
+        )
+        let repository = SwiftDataLibraryRepository(
+            libraryService: fixture.libraryService,
+            mutationCoordinator: coordinator
+        )
+
+        await repository.reloadFromLibrary()
+        let tracks = await repository.fetchTracks(in: nil)
+        XCTAssertEqual(tracks.map(\.id), [trackID])
+        let completedAfterFirstReload = try await journal.completedIntents()
+        XCTAssertFalse(
+            completedAfterFirstReload.isEmpty,
+            "the first reload writes the artist and album sidecars"
+        )
+
+        await repository.reloadFromLibrary()
+        let completedAfterSecondReload = try await journal.completedIntents()
+        XCTAssertEqual(
+            completedAfterSecondReload.count,
+            completedAfterFirstReload.count,
+            "an unchanged metadata projection must not open a maintenance transaction"
+        )
+    }
+
+    private func makeTrack(
+        title: String,
+        root: URL,
+        locator: miuz.ReferencedFileLocator? = nil,
+        id: UUID = UUID()
+    ) -> Track {
+        let referenced = locator ?? miuz.ReferencedFileLocator(
+            fileBookmarkData: Data("bookmark".utf8),
+            lastKnownPath: "/file",
+            fingerprint: .init(fileSize: 1, modifiedAt: 1)
+        )
+        return Track(
+            id: id,
+            title: title,
+            fileBookmarkData: referenced.fileBookmarkData,
+            mediaLocator: .referenced(referenced),
+            libraryRootSnapshot: root.path
+        )
+    }
+}
+
+/// Holds `reloadFromLibrary()` after its first disk snapshot so the test can
+/// commit or delete a song before the reload publishes. Continuations keep the
+/// hand-off inside an actor; `XCTestExpectation` is not Sendable and cannot be
+/// stored here under Swift 6 strict concurrency.
+private actor SuspendedLibraryScan {
+    private var isFirstScan = true
+    private var firstScanWaiters: [CheckedContinuation<Void, Never>] = []
+    private var resumeContinuation: CheckedContinuation<Void, Never>?
+
+    func scan(paths: miuz.LibraryPaths) async -> miuz.LibraryDiskSnapshot {
+        let snapshot = await Task.detached { LibraryDiskScanner(paths: paths).scanAll() }.value
+        if isFirstScan {
+            isFirstScan = false
+            let waiters = firstScanWaiters
+            firstScanWaiters.removeAll()
+            for waiter in waiters { waiter.resume() }
+            await withCheckedContinuation { resumeContinuation = $0 }
+        }
+        return snapshot
+    }
+
+    /// Returns once the first disk snapshot has been taken and the reload is
+    /// suspended on `resume()`.
+    func waitForFirstScan() async {
+        guard isFirstScan else { return }
+        await withCheckedContinuation { firstScanWaiters.append($0) }
+    }
+
+    func resume() {
+        resumeContinuation?.resume()
+        resumeContinuation = nil
+    }
+}
+
+@MainActor
+private struct RepositoryFixture {
+    let root: URL
+    let paths: miuz.LibraryPaths
+    let libraryService: LocalLibraryService
+
+    init() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        paths = miuz.LibraryPaths(rootURL: root)
+        try paths.createRequiredDirectories()
+        libraryService = LocalLibraryService(paths: paths, preferenceStatsService: PreferenceStatsService())
+    }
+
+    func makeRepository(
+        importWriter: @escaping (Track, String) -> Bool,
+        locatorWriter: @escaping (
+            Track,
+            miuz.TrackMediaLocator,
+            miuz.TrackAvailability,
+            String
+        ) -> Bool = { _, _, _, _ in true }
+    ) -> SwiftDataLibraryRepository {
+        SwiftDataLibraryRepository(
+            libraryService: libraryService,
+            importSidecarWriter: importWriter,
+            locatorSidecarWriter: locatorWriter
+        )
+    }
+
+    func cleanup() { try? FileManager.default.removeItem(at: root) }
+}

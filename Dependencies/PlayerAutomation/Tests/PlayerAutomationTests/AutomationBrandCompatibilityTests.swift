@@ -7,7 +7,7 @@ import Testing
     let manager = FileManager.default
     let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? manager.removeItem(at: root) }
-    let oldBundle = root.appendingPathComponent("kmgccc_player.app")
+    let oldBundle = root.appendingPathComponent("miuz.app")
     let bin = root.appendingPathComponent("com.kains.miuz/Automation/bin")
     try manager.createDirectory(at: oldBundle, withIntermediateDirectories: true)
     try manager.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -34,6 +34,6 @@ import Testing
     let identifier = AutomationSkillInstaller.exportedBundleIdentifier(executableURL: cli, supportRoot: support)
     #expect(identifier == "com.kains.miuz.test")
     #expect(AutomationAppLauncher.arguments(for: nil, bundleIdentifier: identifier ?? "") == ["-b", "com.kains.miuz.test"])
-    #expect(AutomationAppLauncher.arguments(for: "kmgccc_player", bundleIdentifier: "com.kains.miuz") == ["-b", "com.kains.miuz"])
+    #expect(AutomationAppLauncher.arguments(for: "miuz", bundleIdentifier: "com.kains.miuz") == ["-b", "com.kains.miuz"])
     #expect(AutomationAppLauncher.arguments(for: "Other App", bundleIdentifier: "com.kains.miuz") == ["-a", "Other App"])
 }

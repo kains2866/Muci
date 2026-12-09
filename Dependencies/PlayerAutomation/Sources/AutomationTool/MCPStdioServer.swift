@@ -1773,12 +1773,12 @@ Follow this structured workflow to ensure lyrics quality:
                 "readOnlyHint": .boolean(descriptor.readOnly),
                 "destructiveHint": .boolean(descriptor.risk == .high),
                 "openWorldHint": .boolean(false),
-                "x-kmgccc-requires-confirmation": .boolean(descriptor.requiresConfirmation),
-                "x-kmgccc-risk": .string(descriptor.risk.rawValue),
-                "x-kmgccc-scopes": .array(descriptor.scopes.map { .string($0.rawValue) }),
-                "x-kmgccc-supports-dry-run": .boolean(descriptor.supportsDryRun),
-                "x-kmgccc-supports-jobs": .boolean(descriptor.supportsJobs),
-                "x-kmgccc-supports-mcp-tasks": .boolean(descriptor.supportsTasks)
+                "x-miuz-requires-confirmation": .boolean(descriptor.requiresConfirmation),
+                "x-miuz-risk": .string(descriptor.risk.rawValue),
+                "x-miuz-scopes": .array(descriptor.scopes.map { .string($0.rawValue) }),
+                "x-miuz-supports-dry-run": .boolean(descriptor.supportsDryRun),
+                "x-miuz-supports-jobs": .boolean(descriptor.supportsJobs),
+                "x-miuz-supports-mcp-tasks": .boolean(descriptor.supportsTasks)
             ]),
         ]
         if modern {
@@ -1808,10 +1808,10 @@ Follow this structured workflow to ensure lyrics quality:
 
     private var serverInfoValue: AutomationJSONValue {
         .object([
-            "name": .string("kmgccc_player"),
+            "name": .string("miuz"),
             "title": .string("miuz"),
             "version": .string(
-                ProcessInfo.processInfo.environment["KMGCCC_PLAYER_APP_VERSION"]
+                ProcessInfo.processInfo.environment["MIUZ_PLAYER_APP_VERSION"]
                     ?? "development"
             )
         ])

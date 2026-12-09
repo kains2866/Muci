@@ -13,7 +13,7 @@ esac
 
 LAB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="PopupLab"
-BUNDLE_ID="com.kmgccc.PopupLab"
+BUNDLE_ID="com.kains.miuz.PopupLab"
 APP_BUNDLE="$LAB_ROOT/dist/$APP_NAME.app"
 
 # This entrypoint is exclusively for the lab, with its own binary and build directory.

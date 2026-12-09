@@ -1,10 +1,10 @@
 //
 //  LRCConverterServiceRegressionTests.swift
-//  kmgccc_player/Tests
+//  miuz/Tests
 //
 //  Standalone regression checks for LRCConverterService.
 //  Run with:
-//    swiftc -parse-as-library kmgccc_player/Services/LDDC/LRCConverterService.swift Tests/LRCConverterServiceRegressionTests.swift -o /tmp/lrc_regression && /tmp/lrc_regression
+//    swiftc -parse-as-library miuz/Services/LDDC/LRCConverterService.swift Tests/LRCConverterServiceRegressionTests.swift -o /tmp/lrc_regression && /tmp/lrc_regression
 //
 
 import Foundation

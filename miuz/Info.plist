@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>$(APP_PRODUCT_NAME)</string>
+	<key>CFBundleAlternateNames</key>
+	<array>
+		<string>Muci</string>
+		<string>kmgccc</string>
+		<string>kmgccc_player</string>
+	</array>
+	<key>MIUZProductionUpdatePublicEDKey</key>
+	<string>$(PRODUCTION_UPDATE_PUBLIC_ED_KEY)</string>
+	<key>MIUZTestUpdateFallbackFeedURL</key>
+	<string>$(TEST_UPDATE_FALLBACK_FEED_URL)</string>
+	<key>MIUZTestUpdatePrimaryFeedURL</key>
+	<string>$(TEST_UPDATE_PRIMARY_FEED_URL)</string>
+	<key>MIUZTestUpdatePublicEDKey</key>
+	<string>$(TEST_UPDATE_PUBLIC_ED_KEY)</string>
+	<key>MIUZUpdateFallbackFeedURL</key>
+	<string>$(UPDATE_FALLBACK_FEED_URL)</string>
+	<key>MIUZUpdatePrimaryFeedURL</key>
+	<string>$(UPDATE_PRIMARY_FEED_URL)</string>
+	<key>MIUZUpdateReleaseChannel</key>
+	<string>$(UPDATE_RELEASE_CHANNEL)</string>
+	<key>SUAllowsAutomaticUpdates</key>
+	<true/>
+	<key>SUBundleName</key>
+	<string>$(APP_DISPLAY_NAME)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>$(UPDATE_PRIMARY_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(UPDATE_PUBLIC_ED_KEY)</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+</dict>
+</plist>

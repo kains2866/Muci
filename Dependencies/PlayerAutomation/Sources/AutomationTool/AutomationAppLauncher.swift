@@ -6,11 +6,11 @@ enum AutomationAppLauncher {
         for appOverride: String?,
         bundleIdentifier: String = AutomationSkillInstaller.bundleIdentifier
     ) -> [String] {
-        if let appOverride, !appOverride.isEmpty, appOverride != "kmgccc_player" {
+        if let appOverride, !appOverride.isEmpty, appOverride != "miuz" {
             // The former stock path can disappear after an in-place update.
             let url = URL(fileURLWithPath: appOverride)
             if !appOverride.hasPrefix("/") ||
-                url.lastPathComponent != "kmgccc_player.app" ||
+                url.lastPathComponent != "miuz.app" ||
                 FileManager.default.fileExists(atPath: url.path) {
                 return ["-a", appOverride]
             }
@@ -21,7 +21,7 @@ enum AutomationAppLauncher {
     static func launch() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = arguments(for: ProcessInfo.processInfo.environment["KMGCCC_PLAYER_APP"])
+        process.arguments = arguments(for: ProcessInfo.processInfo.environment["MIUZ_PLAYER_APP"])
         try process.run()
     }
 }

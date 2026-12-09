@@ -64,7 +64,7 @@ done
 
 is_ui_source() {
   case "$1" in
-    kmgccc_player/Views/*.swift|kmgccc_player/AppKit/*.swift|kmgccc_player/Services/*Dialog.swift|kmgccc_player/Utilities/*.swift)
+    miuz/Views/*.swift|miuz/AppKit/*.swift|miuz/Services/*Dialog.swift|miuz/Utilities/*.swift)
       return 0
       ;;
     *)
@@ -76,10 +76,10 @@ is_ui_source() {
 changed_paths() {
   if ((audit_all)); then
     git ls-files -- \
-      'kmgccc_player/Views' \
-      'kmgccc_player/AppKit' \
-      'kmgccc_player/Services' \
-      'kmgccc_player/Utilities'
+      'miuz/Views' \
+      'miuz/AppKit' \
+      'miuz/Services' \
+      'miuz/Utilities'
   else
     {
       git diff --name-only --diff-filter=ACMRTUXB "$base_ref" --
@@ -97,8 +97,15 @@ read_scan_content() {
   fi
 
   if git ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
-    git diff --no-ext-diff --unified=0 "$base_ref" -- "$path" |
-      sed -n '/^+++/! s/^+//p'
+    local old_path
+    old_path="$(git diff -M --name-status "$base_ref" -- | awk -F'\t' -v p="$path" '$1 ~ /^R/ && $3 == p { print $2; exit }')"
+    if [[ -n "$old_path" ]]; then
+      git diff -M --no-ext-diff --unified=0 "$base_ref" -- "$old_path" "$path" |
+        sed -n '/^+++/! s/^+//p'
+    else
+      git diff --no-ext-diff --unified=0 "$base_ref" -- "$path" |
+        sed -n '/^+++/! s/^+//p'
+    fi
   else
     sed -n '1,$p' "$path"
   fi
@@ -118,21 +125,21 @@ report_matches() {
   # Keep the exemption tied to the existing shadow token and exact hairline;
   # other shadows, strokes and glows still fail the gate.
   case "$path" in
-    kmgccc_player/Views/Prompts/MainWindowModalPresenter.swift)
+    miuz/Views/Prompts/MainWindowModalPresenter.swift)
       # Explicitly requested: the in-window modal has no scrim, so one diffuse
       # shadow lifts the card off the window.
       if [[ "$label" == "shadow or glow is not allowed on app-owned UI" ]]; then
         matches="$(printf '%s\n' "$matches" | grep -vF '.shadow(color: .black.opacity(0.28), radius: 36, y: 14)' || true)"
       fi
       ;;
-    kmgccc_player/Views/Settings/Appearance/SidebarSetBarEditorGeometry.swift)
+    miuz/Views/Settings/Appearance/SidebarSetBarEditorGeometry.swift)
       # Explicitly requested, transient drag/drop target; not permanent UI hierarchy.
       if [[ "$label" == "stroke is not a default hierarchy treatment" ]]; then
         matches="$(printf '%s\n' "$matches" | grep -vF '.strokeBorder(dropTargetColor, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))' || true)"
       fi
       ;;
-    kmgccc_player/AppKit/LibraryTrackDragWindowSession.swift|\
-    kmgccc_player/Views/Library/ReorderableMultiselectRowsSection.swift)
+    miuz/AppKit/LibraryTrackDragWindowSession.swift|\
+    miuz/Views/Library/ReorderableMultiselectRowsSection.swift)
       if [[ "$label" == "shadow or glow is not allowed on app-owned UI" ]]; then
         matches="$(printf '%s\n' "$matches" | while IFS= read -r match; do
           local_line="${match%%:*}"
@@ -143,7 +150,7 @@ report_matches() {
           fi
           printf '%s\n' "$match"
         done)"
-      elif [[ "$path" == kmgccc_player/AppKit/LibraryTrackDragWindowSession.swift \
+      elif [[ "$path" == miuz/AppKit/LibraryTrackDragWindowSession.swift \
         && "$label" == "stroke is not a default hierarchy treatment" ]]; then
         matches="$(printf '%s\n' "$matches" | grep -vF '.strokeBorder(Color.white.opacity(0.16 * glassOpacity), lineWidth: 0.8)' || true)"
       fi

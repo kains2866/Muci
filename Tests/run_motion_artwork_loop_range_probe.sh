@@ -8,7 +8,7 @@ trap 'rm -rf "$PROBE_OUTPUT_DIR"' EXIT
 {
   echo 'import Foundation'
   echo 'import AVFoundation'
-  sed -n '/^nonisolated enum MotionArtworkLoopRange {/,/^}/p' "$ROOT/kmgccc_player/Views/Common/MotionArtworkView.swift"
+  sed -n '/^nonisolated enum MotionArtworkLoopRange {/,/^}/p' "$ROOT/miuz/Views/Common/MotionArtworkView.swift"
 } > "$PROBE_OUTPUT_DIR/ProductionLoopRange.swift"
 xcrun swiftc -swift-version 6 -parse-as-library -default-isolation MainActor \
   "$PROBE_OUTPUT_DIR/ProductionLoopRange.swift" \

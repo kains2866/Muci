@@ -1,11 +1,11 @@
 //
 //  DeviceTelemetryClassifierRegressionTests.swift
-//  kmgccc_player/Tests
+//  miuz/Tests
 //
 //  Standalone regression checks for coarse Apple Silicon classification.
 //  Run with:
 //    swiftc -parse-as-library \
-//      kmgccc_player/Services/Telemetry/DeviceTelemetryClassifier.swift \
+//      miuz/Services/Telemetry/DeviceTelemetryClassifier.swift \
 //      Tests/DeviceTelemetryClassifierRegressionTests.swift \
 //      -o /tmp/device_telemetry_regression && /tmp/device_telemetry_regression
 //

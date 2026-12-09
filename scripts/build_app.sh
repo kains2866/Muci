@@ -35,10 +35,10 @@ case "$CLEAN_BUILD" in
 esac
 
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-${TMPDIR:-/tmp}/kmgccc-player-$CONFIGURATION}"
-PROJECT="$REPO_ROOT/kmgccc_player.xcodeproj"
+PROJECT="$REPO_ROOT/miuz.xcodeproj"
 APP="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/miuz.app"
 DSYM="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/miuz.app.dSYM"
-BUILD_LOG="${KMGCCC_BUILD_LOG:-$REPO_ROOT/build/logs/build_app-$(date +%Y%m%d-%H%M%S)-$$.log}"
+BUILD_LOG="${MIUZ_BUILD_LOG:-$REPO_ROOT/build/logs/build_app-$(date +%Y%m%d-%H%M%S)-$$.log}"
 
 "$SCRIPT_DIR/check-melismakit-dependency.sh" "$MELISMAKIT_DEPENDENCY_FLAG"
 
@@ -48,7 +48,7 @@ fi
 
 XCODEBUILD_ARGS=(
   -project "$PROJECT"
-  -scheme kmgccc_player
+  -scheme miuz
   -configuration "$CONFIGURATION"
   -destination 'platform=macOS,arch=arm64'
   -derivedDataPath "$DERIVED_DATA_PATH"
@@ -97,7 +97,7 @@ if [[ "$CONFIGURATION" == "Release" ]]; then
   "$SCRIPT_DIR/package-crash-symbols.sh" \
     --app "$APP" \
     --dsym "$DSYM" \
-    --manifest "$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/kmgccc_player.symbols-manifest.json" \
+    --manifest "$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/miuz.symbols-manifest.json" \
     --archive-dir "$CRASH_SYMBOL_ARCHIVE_DIR" \
     --backup-dir "$CRASH_SYMBOL_BACKUP_DIR"
 fi

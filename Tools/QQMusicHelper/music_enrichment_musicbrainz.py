@@ -20,13 +20,13 @@ from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-_USER_AGENT = "myPlayer2/development (https://github.com/kmgcc/kmgccc_player)"
+_USER_AGENT = "myPlayer2/development (https://github.com/kmgcc/miuz)"
 _VERSION = re.compile(r"\b(live|acoustic|remaster(?:ed)?|instrumental|karaoke|demo|radio edit|re[ -]?record(?:ed|ing)?)\b|国语|粤语|现场|伴奏|重录", re.I)
 
 
 def _request_slot() -> None:
     # Helpers are short lived; a process-local timer cannot enforce MB's limit.
-    path = Path(tempfile.gettempdir()) / f"kmgccc-player-musicbrainz-{os.getuid()}.rate"
+    path = Path(tempfile.gettempdir()) / f"miuz-musicbrainz-{os.getuid()}.rate"
     with path.open("a+") as state:
         fcntl.flock(state, fcntl.LOCK_EX)
         state.seek(0)

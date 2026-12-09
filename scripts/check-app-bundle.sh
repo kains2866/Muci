@@ -46,7 +46,6 @@ require_file "$RESOURCES/SpectrumFrames.bin" "Pre-recorded spectrum frames"
 require_executable "$RESOURCES/Tools/miuz-automation" "miuz automation CLI"
 require_executable "$RESOURCES/Tools/player-automation" "Compatible automation CLI"
 require_file "$RESOURCES/Skills/miuz-automation/SKILL.md" "miuz Automation Skill"
-require_file "$RESOURCES/Skills/kmgccc-player-automation/SKILL.md" "Compatible Automation Skill"
 
 require_file "$RESOURCES/AMLL/background.html" "AMLL background page"
 require_file "$RESOURCES/AMLL/amll-background.js" "AMLL background runtime"
@@ -104,7 +103,7 @@ for forbidden_directory in Tests ColorGoldenMaster; do
 done
 
 if [[ -d "$RESOURCES/AudioCodecs" ]]; then
-  require_file "$RESOURCES/AudioCodecs/libkmg_audio.dylib" "Audio codecs bridge library"
+  require_file "$RESOURCES/AudioCodecs/libmiuz_audio.dylib" "Audio codecs bridge library"
   if /usr/bin/find -E "$RESOURCES/AudioCodecs" -maxdepth 1 -type f \
       -regex '.*/lib(avcodec|avformat|avutil|swresample)\.[0-9]+\.[0-9]+\.[0-9]+\.dylib' \
       -print -quit | /usr/bin/grep -q .; then

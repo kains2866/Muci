@@ -11,9 +11,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT="${TMPDIR:-/tmp}/library_normalization_regression"
 
 xcrun swiftc -parse-as-library \
-  "$ROOT/kmgccc_player/Services/Library/LibraryTextNormalization.swift" \
-  "$ROOT/kmgccc_player/Models/TrackCredit.swift" \
-  "$ROOT/kmgccc_player/Services/Library/LibraryNormalization.swift" \
+  "$ROOT/miuz/Services/Library/LibraryTextNormalization.swift" \
+  "$ROOT/miuz/Models/TrackCredit.swift" \
+  "$ROOT/miuz/Services/Library/LibraryNormalization.swift" \
   "$ROOT/Tests/LibraryNormalizationRegressionTests.swift" \
   -o "$OUTPUT"
 

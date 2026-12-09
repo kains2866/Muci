@@ -47,14 +47,14 @@ while (($# > 0)); do
 done
 
 is_swift_source() {
-  [[ "$1" == kmgccc_player/*.swift ]]
+  [[ "$1" == miuz/*.swift ]]
 }
 
 scan_paths() {
   if ((${#explicit_paths[@]} > 0)); then
     printf '%s\n' "${explicit_paths[@]}"
   elif ((scan_all)); then
-    rg --files kmgccc_player -g '*.swift'
+    rg --files miuz -g '*.swift'
   else
     {
       git diff --name-only --diff-filter=ACMRTUXB HEAD --
@@ -70,10 +70,10 @@ is_allowlisted() {
 
   if [[ "$text" == *'.animation(nil'* ]]; then
     case "$path" in
-      kmgccc_player/Views/Fullscreen/FullscreenMiniPlayerView.swift|\
-      kmgccc_player/Views/Fullscreen/FullscreenPlayerView.swift|\
-      kmgccc_player/Views/Fullscreen/FullscreenLeadingControlsPill.swift|\
-      kmgccc_player/Views/Controls/ExpandableVolumeControl.swift)
+      miuz/Views/Fullscreen/FullscreenMiniPlayerView.swift|\
+      miuz/Views/Fullscreen/FullscreenPlayerView.swift|\
+      miuz/Views/Fullscreen/FullscreenLeadingControlsPill.swift|\
+      miuz/Views/Controls/ExpandableVolumeControl.swift)
         printf 'explicit foreground rendering transaction isolation'
         return 0
         ;;
@@ -85,37 +85,37 @@ is_allowlisted() {
     return 0
   fi
 
-  if [[ "$path" == kmgccc_player/Skins/NowPlaying/KmgcccCassetteSkin.swift && "$text" == *kmgLookTransitionAnimation* ]]; then
+  if [[ "$path" == miuz/Skins/NowPlaying/MiuzCassetteSkin.swift && "$text" == *kmgLookTransitionAnimation* ]]; then
     printf 'registered cassette artwork transition'
     return 0
   fi
 
   case "$path" in
-    kmgccc_player/AppKit/AppKitMainSplitViewController.swift)
+    miuz/AppKit/AppKitMainSplitViewController.swift)
       if [[ "$text" == *'NSAnimationContext.runAnimationGroup { context in'* ]]; then
         printf 'native split-item animator transaction and completion; timing comes from the MotionKit-resolved animation'
         return 0
       fi
       ;;
-    kmgccc_player/Views/Settings/AudioDSP/AudioDSPLinearNodeRack.swift)
+    miuz/Views/Settings/AudioDSP/AudioDSPLinearNodeRack.swift)
       if [[ "$text" == *'.animation(.easeOut(duration: 0.12), value: normalizedLevel)'* ]]; then
         printf 'continuous limiter level meter smoothing, like the LED brightness follower'
         return 0
       fi
       ;;
-    kmgccc_player/Views/Controls/SeamlessMarqueeText.swift)
+    miuz/Views/Controls/SeamlessMarqueeText.swift)
       if [[ "$text" == *'CAKeyframeAnimation'* || "$text" == *'CAMediaTimingFunction(name: .linear)'* ]]; then
         printf 'continuous linear marquee loop and synchronized edge mask'
         return 0
       fi
       ;;
-    kmgccc_player/Views/Controls/AnimatedMediaControlButtons.swift)
+    miuz/Views/Controls/AnimatedMediaControlButtons.swift)
       if [[ "$text" == *'CAKeyframeAnimation'* ]]; then
         printf 'skip relay keyframes sampled from the MotionKit emphasis spring, played by the render server across the track switch'
         return 0
       fi
       ;;
-    kmgccc_player/Views/NowPlaying/LedMeterView.swift)
+    miuz/Views/NowPlaying/LedMeterView.swift)
       if [[ "$text" == *'TimelineView(.animation'* ]]; then
         printf 'TimelineView cadence for meter rendering'
         return 0
@@ -125,7 +125,7 @@ is_allowlisted() {
         return 0
       fi
       ;;
-    kmgccc_player/Skins/NowPlaying/CapsuleSpectrumHostView.swift)
+    miuz/Skins/NowPlaying/CapsuleSpectrumHostView.swift)
       if [[ "$text" == *'///'* || "$text" == *'//'* ]]; then
         printf 'documentation for continuous spectrum follower'
         return 0
@@ -135,7 +135,7 @@ is_allowlisted() {
         return 0
       fi
       ;;
-    kmgccc_player/Skins/NowPlaying/KmgcccCassetteSkin.swift)
+    miuz/Skins/NowPlaying/MiuzCassetteSkin.swift)
       if [[ "$text" == *kmgLookTransitionAnimation* ]]; then
         printf 'registered cassette artwork transition'
         return 0
@@ -145,37 +145,37 @@ is_allowlisted() {
         return 0
       fi
       ;;
-    kmgccc_player/Views/NowPlaying/BKArtBackgroundView.swift)
+    miuz/Views/NowPlaying/BKArtBackgroundView.swift)
       if [[ "$text" == *cubicBezier* || "$text" == *easeOutQuint* || "$text" == *easeInQuint* ]]; then
         printf 'continuous background particle choreography'
         return 0
       fi
       ;;
-    kmgccc_player/Views/Library/BlurredArtworkBackgroundView.swift)
+    miuz/Views/Library/BlurredArtworkBackgroundView.swift)
       if [[ "$text" == *scrollInterpolation* ]]; then
         printf 'scroll-driven background follower interpolation'
         return 0
       fi
       ;;
-    kmgccc_player/Skins/SceneV2/SkinNodeStyle.swift)
+    miuz/Skins/SceneV2/SkinNodeStyle.swift)
       if [[ "$text" == *'MotionSpec('* ]]; then
         printf 'skin-authored token overrides translated into MotionKit specs'
         return 0
       fi
       ;;
-    kmgccc_player/Skins/NowPlaying/SkinSceneNativeLyricsLifecycle.swift)
+    miuz/Skins/NowPlaying/SkinSceneNativeLyricsLifecycle.swift)
       if [[ "$text" == *enableSpring* ]]; then
         printf 'lyrics spring opt-out forwarded to the MelismaKit surface; lyrics animation stays outside MotionKit'
         return 0
       fi
       ;;
-    kmgccc_player/Skins/SceneV2/SkinSceneComet.swift)
+    miuz/Skins/SceneV2/SkinSceneComet.swift)
       if [[ "$text" == *SkinCometPath.smooth* ]]; then
         printf 'continuous comet flight arc and trail fade along the drawn path'
         return 0
       fi
       ;;
-    kmgccc_player/Skins/SceneV2/SkinGPULayer.swift)
+    miuz/Skins/SceneV2/SkinGPULayer.swift)
       if [[ "$text" == *SkinCometPath.smooth* ]]; then
         printf 'continuous comet flight arc and trail fade along the drawn path, as the Canvas renderer draws it'
         return 0

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT_FILE="$REPO_ROOT/kmgccc_player.xcodeproj/project.pbxproj"
-RESOLVED_FILE="$REPO_ROOT/kmgccc_player.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+PROJECT_FILE="$REPO_ROOT/miuz.xcodeproj/project.pbxproj"
+RESOLVED_FILE="$REPO_ROOT/miuz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 LOCAL_PACKAGE_PATH="${MELISMAKIT_LOCAL_PATH:-$REPO_ROOT/../MelismaKit}"
 EXPECTED_SOURCE="${MELISMAKIT_EXPECTED_SOURCE:-auto}"
 BUILD_LOG=""

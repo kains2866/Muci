@@ -7,7 +7,7 @@ set -euo pipefail
 # complete result. Disabling the hook removes only previously recorded output.
 
 PROJECT_DIR="${PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-APP="${TARGET_BUILD_DIR:-}/${WRAPPER_NAME:-kmgccc_player.app}"
+APP="${TARGET_BUILD_DIR:-}/${WRAPPER_NAME:-miuz.app}"
 RESOURCES="$APP/Contents/Resources"
 MODE="${BUILD_EXTENSION_MODE:-auto}"
 STRICT="${BUILD_EXTENSION_STRICT:-NO}"

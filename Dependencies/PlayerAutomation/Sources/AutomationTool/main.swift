@@ -58,7 +58,7 @@ enum AutomationToolDefaults {
     static let maximumTimeout: TimeInterval = 120
 
     static var socketPath: String {
-        if let override = ProcessInfo.processInfo.environment["KMGCCC_AUTOMATION_SOCKET"],
+        if let override = ProcessInfo.processInfo.environment["MIUZ_AUTOMATION_SOCKET"],
            !override.isEmpty {
             return override
         }
