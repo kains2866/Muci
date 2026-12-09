@@ -9,7 +9,7 @@ import Foundation
 
 nonisolated struct LibraryPaths: Sendable, Equatable {
     static let rootDirectoryName = "miuz Library"
-    static let legacyRootDirectoryName = "miuz Library"
+    static let legacyRootDirectoryName = "Muci Library"
     static let preferredTrackArtworkFileName = "artwork.jpg"
     static let legacyTrackArtworkFileName = "artwork.png"
 
