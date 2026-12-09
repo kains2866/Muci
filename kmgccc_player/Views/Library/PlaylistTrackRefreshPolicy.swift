@@ -84,20 +84,25 @@ enum TrackRowReuseResolver {
     }
 }
 
-/// The refresh an `NSTableView`-backed track list owes after a native drag.
-///
-/// `update` returns early for the whole drag so the hosted SwiftUI gesture is
-/// never torn down, which also means the stored presentation is not advanced
-/// during it. A drag-end therefore compares `false` against `false` and looks
-/// like "nothing changed". Anything that arrived during the drag — a new
-/// playing track, a reveal highlight, a theme change — must still reach every
-/// materialized cell, so the first update after the drag refreshes everything.
-func playlistTrackRowsRefreshOwed(
+enum PlaylistTrackTableUpdateAction: Equatable {
+    case none
+    case reloadData
+    case refresh(PlaylistTrackRefreshScope)
+}
+
+/// Resolves what `NSTableView` update work is needed after SwiftUI delivers
+/// new inputs. `update` returns early while a native drag is active so the
+/// hosted SwiftUI gesture is never torn down, which leaves the stored
+/// presentation unadvanced. Once the drag ends, `owedFromDrag` forces a full
+/// refresh unless `dataChanged` already triggers `reloadData()`.
+func playlistTrackTableUpdateAction(
     dataChanged: Bool,
+    owedFromDrag: Bool,
     presentationChanged: Bool,
-    refreshOwedFromDrag: Bool
-) -> PlaylistTrackRefreshScope? {
-    if dataChanged { return nil }  // reloadData() already rebuilds every cell
-    if refreshOwedFromDrag || presentationChanged { return .all }
-    return nil
+    scopedRefresh: () -> PlaylistTrackRefreshScope
+) -> PlaylistTrackTableUpdateAction {
+    if dataChanged { return .reloadData }
+    if owedFromDrag { return .refresh(.all) }
+    if presentationChanged { return .refresh(scopedRefresh()) }
+    return .none
 }

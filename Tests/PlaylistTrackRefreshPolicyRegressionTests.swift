@@ -49,18 +49,36 @@ struct PlaylistTrackRefreshPolicyRegressionTests {
             failures.append("Expected global presentation change to return .all")
         }
 
-        // 4. shouldRefreshPlaylistTrackRow honors scope and rowChanged fallback.
-        if !shouldRefreshPlaylistTrackRow(trackID: trackA, scope: playbackScope, rowChanged: false) {
+        // 4. shouldRefreshPlaylistTrackRow honors scope, rowChanged fallback, and lazy short-circuiting.
+        var rowChangedEvalCount = 0
+        func evaluateRowChanged(_ value: Bool) -> Bool {
+            rowChangedEvalCount += 1
+            return value
+        }
+
+        if !shouldRefreshPlaylistTrackRow(trackID: trackA, scope: playbackScope, rowChanged: evaluateRowChanged(false)) {
             failures.append("Affected track should refresh")
         }
-        if shouldRefreshPlaylistTrackRow(trackID: trackC, scope: playbackScope, rowChanged: false) {
+        if rowChangedEvalCount != 0 {
+            failures.append("Affected track in scope must short-circuit rowChanged autoclosure")
+        }
+        if shouldRefreshPlaylistTrackRow(trackID: trackC, scope: playbackScope, rowChanged: evaluateRowChanged(false)) {
             failures.append("Unaffected unchanged track should not refresh")
         }
-        if !shouldRefreshPlaylistTrackRow(trackID: trackC, scope: playbackScope, rowChanged: true) {
+        if rowChangedEvalCount != 1 {
+            failures.append("Unaffected track must evaluate rowChanged autoclosure once")
+        }
+        if !shouldRefreshPlaylistTrackRow(trackID: trackC, scope: playbackScope, rowChanged: evaluateRowChanged(true)) {
             failures.append("Unaffected track with changed row data must refresh")
         }
-        if !shouldRefreshPlaylistTrackRow(trackID: trackC, scope: .all, rowChanged: false) {
+        if rowChangedEvalCount != 2 {
+            failures.append("Unaffected track with changed row data must evaluate rowChanged autoclosure")
+        }
+        if !shouldRefreshPlaylistTrackRow(trackID: trackC, scope: .all, rowChanged: evaluateRowChanged(false)) {
             failures.append(".all scope must refresh every row")
+        }
+        if rowChangedEvalCount != 2 {
+            failures.append(".all scope must short-circuit rowChanged autoclosure")
         }
 
         // 5. playlistTrackRowsLayout reflects heights and album numbers in fingerprint.
@@ -163,30 +181,61 @@ struct PlaylistTrackRefreshPolicyRegressionTests {
             failures.append("Reused cell in rich mode must synchronously resolve new cached accent")
         }
 
-        // 8. playlistTrackRowsRefreshOwed forces a full refresh after a drag.
-        let owedAfterDrag = playlistTrackRowsRefreshOwed(
-            dataChanged: false, presentationChanged: false, refreshOwedFromDrag: true
-        )
-        if owedAfterDrag != .all {
-            failures.append("A drag that swallowed updates must owe a full refresh afterwards")
+        // 8. playlistTrackTableUpdateAction matches Coordinator.update decisions.
+        var scopeEvalCount = 0
+        func nextScopedRefresh() -> PlaylistTrackRefreshScope {
+            scopeEvalCount += 1
+            return .tracks([trackA, trackB])
         }
-        let owedForPresentationChange = playlistTrackRowsRefreshOwed(
-            dataChanged: false, presentationChanged: true, refreshOwedFromDrag: false
+
+        let reloadAction = playlistTrackTableUpdateAction(
+            dataChanged: true,
+            owedFromDrag: true,
+            presentationChanged: true,
+            scopedRefresh: nextScopedRefresh
         )
-        if owedForPresentationChange != .all {
-            failures.append("A presentation change must owe a full refresh")
+        if reloadAction != .reloadData || scopeEvalCount != 0 {
+            failures.append("dataChanged must reloadData without evaluating scopedRefresh")
         }
-        let nothingOwed = playlistTrackRowsRefreshOwed(
-            dataChanged: false, presentationChanged: false, refreshOwedFromDrag: false
+
+        let dragOwedAction = playlistTrackTableUpdateAction(
+            dataChanged: false,
+            owedFromDrag: true,
+            presentationChanged: false,
+            scopedRefresh: nextScopedRefresh
         )
-        if nothingOwed != nil {
-            failures.append("No row scan is owed when nothing changed")
+        if dragOwedAction != .refresh(.all) || scopeEvalCount != 0 {
+            failures.append("A drag that swallowed updates must force .refresh(.all) without evaluating scopedRefresh")
         }
-        let reloadHandlesIt = playlistTrackRowsRefreshOwed(
-            dataChanged: true, presentationChanged: false, refreshOwedFromDrag: true
+
+        let dragOwedWithPresentationAction = playlistTrackTableUpdateAction(
+            dataChanged: false,
+            owedFromDrag: true,
+            presentationChanged: true,
+            scopedRefresh: nextScopedRefresh
         )
-        if reloadHandlesIt != nil {
-            failures.append("reloadData already rebuilds every cell, so no extra scan is owed")
+        if dragOwedWithPresentationAction != .refresh(.all) || scopeEvalCount != 0 {
+            failures.append("Post-drag owed refresh must take precedence over scoped presentation refresh")
+        }
+
+        let scopedAction = playlistTrackTableUpdateAction(
+            dataChanged: false,
+            owedFromDrag: false,
+            presentationChanged: true,
+            scopedRefresh: nextScopedRefresh
+        )
+        if scopedAction != .refresh(.tracks([trackA, trackB])) || scopeEvalCount != 1 {
+            failures.append("Presentation change without drag debt must use scopedRefresh")
+        }
+
+        let idleAction = playlistTrackTableUpdateAction(
+            dataChanged: false,
+            owedFromDrag: false,
+            presentationChanged: false,
+            scopedRefresh: nextScopedRefresh
+        )
+        if idleAction != .none || scopeEvalCount != 1 {
+            failures.append("Unchanged update must return .none without evaluating scopedRefresh")
         }
 
         if !failures.isEmpty {

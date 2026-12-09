@@ -520,14 +520,19 @@ private struct AppKitPlaylistTrackRowsTable<RowContent: View>: NSViewRepresentab
             self.onRowPrepared = onRowPrepared
 
             guard let tableView else { return }
-            if dataChanged {
+            switch playlistTrackTableUpdateAction(
+                dataChanged: dataChanged,
+                owedFromDrag: owedFromDrag,
+                presentationChanged: presentationChanged,
+                scopedRefresh: {
+                    previousPresentation.map { presentation.refreshScope(comparedTo: $0) } ?? .all
+                }
+            ) {
+            case .none:
+                break
+            case .reloadData:
                 tableView.reloadData()
-            } else if owedFromDrag {
-                // Changes that arrived mid-drag cannot be attributed to specific
-                // rows, so every materialized cell takes the latest inputs.
-                refreshHostedRows(in: tableView, scope: .all)
-            } else if presentationChanged {
-                let scope = previousPresentation.map { presentation.refreshScope(comparedTo: $0) } ?? .all
+            case .refresh(let scope):
                 refreshHostedRows(in: tableView, scope: scope)
             }
         }
