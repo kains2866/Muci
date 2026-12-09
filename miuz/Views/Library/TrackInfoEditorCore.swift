@@ -79,6 +79,10 @@ struct TrackInfoEditorCore: View {
     @State private var showingArtworkPicker = false
     @State private var showingLyricsPicker = false
     @State private var selectedTab: TrackInfoEditorTab = .artworkAndBasics
+    @State private var isMotionArtworkExpanded = false
+    @State private var isOneClickMatchInFlight = false
+    @State private var oneClickMatchStatus: String?
+    @State private var oneClickMatchTask: Task<Void, Never>?
     @State private var isMetadataLookupInFlight = false
     @State private var metadataLookupMessage: String?
     @State private var lyricsValidationMessage: String?
@@ -108,6 +112,9 @@ struct TrackInfoEditorCore: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 TrackInfoEditorTabBar(tabs: tabs, selection: $selectedTab)
+                if mode == .local {
+                    oneClickMatchBar
+                }
                 TrackInfoEditorTabPages(tabs: tabs, selection: selectedTab) { tab in
                     AppPopupScrollRegion {
                         VStack(alignment: .leading, spacing: SettingsStyleTokens.sectionSpacing) {
@@ -132,7 +139,7 @@ struct TrackInfoEditorCore: View {
         }
         .disabled(isSaving)
         .interactiveDismissDisabled(isSaving)
-        .frame(width: 550, height: 750)
+        .frame(minWidth: 550, idealWidth: 550, maxWidth: 550, minHeight: 540, idealHeight: 650, maxHeight: 740)
         .dismissTextEditingOnOutsideClick()
         .tint(themeStore.accentColor)
         .accentColor(themeStore.accentColor)
@@ -152,6 +159,8 @@ struct TrackInfoEditorCore: View {
             coverFetchTask = nil
             metadataFetchTask?.cancel()
             metadataFetchTask = nil
+            oneClickMatchTask?.cancel()
+            oneClickMatchTask = nil
             artworkPreviewTask?.cancel()
             artworkPreviewTask = nil
             lyricsValidationTask?.cancel()
@@ -215,16 +224,27 @@ struct TrackInfoEditorCore: View {
                 )
             }
             if let motionQuery {
-                SettingsSection("动态封面") {
-                    MotionArtworkSearchSection(
-                        query: motionQuery,
-                        selection: $pendingMotionCandidate,
-                        importedVideo: $pendingMotionVideo,
-                        isValidatingImport: $isMotionImportValidating,
-                        scope: $motionScope,
-                        hasOwnChoice: lyricsSearchTrack?.motionArtwork?.isUserSelected == true,
-                        followAlbum: $followAlbumMotion
-                    )
+                SettingsSection {
+                    DisclosureGroup(isExpanded: $isMotionArtworkExpanded) {
+                        MotionArtworkSearchSection(
+                            query: motionQuery,
+                            selection: $pendingMotionCandidate,
+                            importedVideo: $pendingMotionVideo,
+                            isValidatingImport: $isMotionImportValidating,
+                            scope: $motionScope,
+                            hasOwnChoice: lyricsSearchTrack?.motionArtwork?.isUserSelected == true,
+                            followAlbum: $followAlbumMotion
+                        )
+                        .padding(.top, 8)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("动态封面")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("可选 · 本地视频或 Apple Music")
+                                .font(.system(size: SettingsStyleTokens.descriptionFontSize))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         case .details:
@@ -519,6 +539,126 @@ struct TrackInfoEditorCore: View {
             self.cachedLyricsValidationError = message
             if message == nil, self.lyricsValidationMessage != nil {
                 self.lyricsValidationMessage = nil
+            }
+        }
+    }
+
+    private var oneClickMatchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(oneClickMatchStatus ?? "基于当前标题与艺人一站式检索信息、封面与歌词")
+                    .font(.system(size: SettingsStyleTokens.descriptionFontSize))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if isOneClickMatchInFlight {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Button(isOneClickMatchInFlight ? "匹配中…" : "一键补全") {
+                runOneClickMatch()
+            }
+            .buttonStyle(AppPanelButtonStyle())
+            .controlSize(.small)
+            .disabled(
+                isOneClickMatchInFlight
+                    || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func runOneClickMatch() {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty, !isOneClickMatchInFlight else { return }
+
+        oneClickMatchTask?.cancel()
+        coverFetchTask?.cancel()
+        metadataFetchTask?.cancel()
+        isOneClickMatchInFlight = true
+        oneClickMatchStatus = "正在并行检索元数据、封面与歌词…"
+
+        let currentArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentDuration = duration
+        let shouldFetchLyrics = lyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let coordinator = coverCoordinator
+        let lyricsCoordinator = cacheServices.lyricsSearchCoordinator
+        let amllDBService = cacheServices.amllDBService
+
+        coordinator?.clear()
+        oneClickMatchTask = Task { @MainActor in
+            defer { isOneClickMatchInFlight = false }
+
+            async let coverTask: Void = {
+                guard let coordinator else { return }
+                await coordinator.search(
+                    artist: currentArtist,
+                    album: currentAlbum,
+                    title: trimmedTitle,
+                    duration: currentDuration
+                )
+            }()
+
+            async let fetchedTTML: String? = {
+                guard shouldFetchLyrics else { return nil }
+                return await LyricsSearchHelper.searchAndFetchBestLyrics(
+                    title: trimmedTitle,
+                    artist: currentArtist.isEmpty ? nil : currentArtist,
+                    album: currentAlbum.isEmpty ? nil : currentAlbum,
+                    duration: currentDuration > 0 ? currentDuration : nil,
+                    searchCoordinator: lyricsCoordinator,
+                    amllDBService: amllDBService
+                )
+            }()
+
+            var didUpdateMetadata = false
+            if let onFetchMetadata {
+                let candidates = await libraryVM.searchTrackMetadataCandidates(
+                    title: trimmedTitle,
+                    artist: currentArtist,
+                    album: currentAlbum,
+                    duration: currentDuration
+                )
+                if !Task.isCancelled {
+                    self.metadataCandidates = candidates
+                    didUpdateMetadata = await onFetchMetadata()
+                }
+            }
+
+            await coverTask
+            let matchedTTML = await fetchedTTML
+            guard !Task.isCancelled else { return }
+
+            var summaryParts: [String] = []
+            if didUpdateMetadata {
+                summaryParts.append("元数据")
+            }
+            if let bestCover = coordinator?.candidates.first, artworkData == nil {
+                coordinator?.selectForPreview(bestCover)
+                artworkData = bestCover.imageData
+                onArtworkEdited?()
+                summaryParts.append("封面")
+            } else if coordinator?.candidates.isEmpty == false {
+                summaryParts.append("封面候选已更新")
+            }
+            if let matchedTTML,
+               !matchedTTML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               lyricsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                lyricsText = matchedTTML
+                summaryParts.append("歌词")
+            }
+
+            if summaryParts.isEmpty {
+                oneClickMatchStatus = "未找到新的可补全项，可微调标题后重试"
+            } else {
+                oneClickMatchStatus = "已补全：\(summaryParts.joined(separator: "、"))"
             }
         }
     }
