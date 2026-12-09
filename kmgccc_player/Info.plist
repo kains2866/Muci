@@ -6,6 +6,7 @@
 	<string>$(APP_PRODUCT_NAME)</string>
 	<key>CFBundleAlternateNames</key>
 	<array>
+		<string>Muci</string>
 		<string>kmgccc</string>
 		<string>kmgccc_player</string>
 	</array>

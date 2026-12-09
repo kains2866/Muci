@@ -108,7 +108,7 @@ actor MusicBrainzAutomationProvider {
         session = URLSession(configuration: configuration)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? "development"
-        userAgent = "Muci/\(version) (\(ForkProjectLinks.repository.absoluteString))"
+        userAgent = "miuz/\(version) (\(ForkProjectLinks.repository.absoluteString))"
     }
 
     func search(

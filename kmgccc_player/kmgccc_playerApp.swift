@@ -99,9 +99,6 @@ struct KmgcccPlayerApp: App {
         if !Self.isRunningTests {
             do { try AutomationSkillInstaller.refreshExistingExecutableExport() }
             catch { Log.warning("Could not refresh the exported automation command", category: .ui) }
-            if InstallNameMigration.handOffIfNeeded() {
-                exit(EXIT_SUCCESS)
-            }
         }
         #endif
         if CrashReportPreferences.isReporterEnabled {

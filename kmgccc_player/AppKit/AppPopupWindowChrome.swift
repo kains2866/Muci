@@ -138,7 +138,7 @@ private final class SettingsPopupPanel: NSPanel {
         view.frame = NSRect(x: 0, y: 0, width: 48, height: 52)
         accessory.view = view
         accessory.layoutAttribute = .left
-        let toolbar = NSToolbar(identifier: "Muci.Settings")
+        let toolbar = NSToolbar(identifier: "miuz.Settings")
         toolbar.displayMode = .iconOnly
         toolbar.insertItem(withItemIdentifier: .flexibleSpace, at: 0)
         self.toolbar = toolbar

@@ -635,7 +635,7 @@ final class UpdateCoordinator: NSObject, ObservableObject {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = "发现新版本 \(item.displayVersionString)"
-        alert.informativeText = "下载完成后重启，即可更新到最新版 Muci。"
+        alert.informativeText = "下载完成后重启，即可更新到最新版 miuz。"
         alert.addButton(withTitle: "下载更新")
         alert.addButton(withTitle: "稍后")
         NSApp.activate(ignoringOtherApps: true)
