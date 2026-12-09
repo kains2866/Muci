@@ -127,8 +127,10 @@ struct TrackRowView<MenuContent: View>: View {
 
     @State private var isHovering = false
     @State private var artworkImage: NSImage?
+    @State private var loadedArtworkIdentity: String?
     @State private var isArtworkReady = false
     @State private var rowArtworkAccentColor: NSColor?
+    @State private var loadedTintCacheKey: String?
     @State private var revealHighlightOpacity: Double = 0
     /// Animation to apply to the reveal-highlight overlay. The playlist scroll
     /// container strips animations via `.transaction { tx.animation = nil }`, so
@@ -203,11 +205,12 @@ struct TrackRowView<MenuContent: View>: View {
         let cacheKey = model.highArtworkCacheKey
         let fastCached = FastArtworkMemoryCache.shared.image(forKey: cacheKey)
         _artworkImage = State(initialValue: fastCached)
+        _loadedArtworkIdentity = State(initialValue: fastCached != nil ? model.artworkIdentity : nil)
         _isArtworkReady = State(initialValue: fastCached != nil)
         if artworkTintMode == .rich {
-            _rowArtworkAccentColor = State(
-                initialValue: FastArtworkMemoryCache.shared.accent(forKey: cacheKey)?.color
-            )
+            let cachedAccent = FastArtworkMemoryCache.shared.accent(forKey: cacheKey)?.color
+            _rowArtworkAccentColor = State(initialValue: cachedAccent)
+            _loadedTintCacheKey = State(initialValue: cachedAccent != nil ? cacheKey : nil)
         }
     }
 
@@ -386,6 +389,10 @@ struct TrackRowView<MenuContent: View>: View {
                 playRevealHighlightAnimation()
             }
         }
+        .onDisappear {
+            revealAnimationTask?.cancel()
+            revealAnimationTask = nil
+        }
         .task(id: artworkTaskIdentity) {
             await loadArtwork()
         }
@@ -393,12 +400,13 @@ struct TrackRowView<MenuContent: View>: View {
             // A prefetch finished after this row had already mounted. Take the
             // cover now instead of leaving the placeholder until the row is
             // recycled and mounted again.
-            guard artworkImage == nil,
+            guard displayedArtworkImage == nil,
                   let cacheKey = notification.userInfo?[ArtworkThumbnailNotificationKey.cacheKey] as? String,
                   cacheKey == model.highArtworkCacheKey,
                   let image = FastArtworkMemoryCache.shared.image(forKey: cacheKey)
             else { return }
             artworkImage = image
+            loadedArtworkIdentity = model.artworkIdentity
             isArtworkReady = true
         }
         .task(id: artworkTintTaskIdentity) {
@@ -414,6 +422,12 @@ struct TrackRowView<MenuContent: View>: View {
                 playRevealHighlightAnimation()
             }
         }
+        .onChange(of: model.id) { _, _ in
+            resetTransientStateForReuse()
+        }
+        .onChange(of: model.artworkIdentity) { _, newIdentity in
+            syncArtworkStateForReuse(identity: newIdentity)
+        }
     }
 
     private var artworkTaskIdentity: String {
@@ -424,8 +438,67 @@ struct TrackRowView<MenuContent: View>: View {
         let loadingState = enableArtworkLoading ? "loading" : "paused"
         // The tint is read from the row cover, so it resolves again once the
         // cover arrives.
-        let coverState = artworkImage == nil ? "pending" : "cover"
+        let coverState = displayedArtworkImage == nil ? "pending" : "cover"
         return "\(loadingState)|\(artworkTintMode.rawValue)|\(model.artworkIdentity)|\(coverState)"
+    }
+
+    private var displayedArtworkImage: NSImage? {
+        TrackRowReuseResolver.resolvedArtwork(
+            currentIdentity: model.artworkIdentity,
+            loadedIdentity: loadedArtworkIdentity,
+            loadedImage: artworkImage,
+            cachedImage: { FastArtworkMemoryCache.shared.image(forKey: model.highArtworkCacheKey) }
+        )
+    }
+
+    private var displayedArtworkReady: Bool {
+        if loadedArtworkIdentity == model.artworkIdentity {
+            return isArtworkReady
+        }
+        return displayedArtworkImage != nil
+    }
+
+    private var displayedArtworkAccentColor: NSColor? {
+        TrackRowReuseResolver.resolvedAccent(
+            isRichMode: artworkTintMode == .rich,
+            isMissing: model.isMissing,
+            currentCacheKey: model.highArtworkCacheKey,
+            loadedCacheKey: loadedTintCacheKey,
+            loadedAccent: rowArtworkAccentColor,
+            cachedAccent: { FastArtworkMemoryCache.shared.accent(forKey: model.highArtworkCacheKey)?.color }
+        )
+    }
+
+    private func resetTransientStateForReuse() {
+        revealAnimationTask?.cancel()
+        revealAnimationTask = nil
+        revealCurrentAnimation = nil
+        revealHighlightOpacity = 0
+        isHovering = false
+        syncArtworkStateForReuse(identity: model.artworkIdentity)
+        if revealHighlight {
+            playRevealHighlightAnimation()
+        }
+    }
+
+    private func syncArtworkStateForReuse(identity: String) {
+        let cacheKey = model.highArtworkCacheKey
+        if loadedArtworkIdentity != identity {
+            let fastCached = FastArtworkMemoryCache.shared.image(forKey: cacheKey)
+            artworkImage = fastCached
+            loadedArtworkIdentity = fastCached != nil ? identity : nil
+            isArtworkReady = fastCached != nil
+        }
+        if loadedTintCacheKey != cacheKey {
+            if artworkTintMode == .rich, !model.isMissing {
+                let cachedAccent = FastArtworkMemoryCache.shared.accent(forKey: cacheKey)?.color
+                rowArtworkAccentColor = cachedAccent
+                loadedTintCacheKey = cachedAccent != nil ? cacheKey : nil
+            } else {
+                rowArtworkAccentColor = nil
+                loadedTintCacheKey = nil
+            }
+        }
     }
 
     private var artistText: String {
@@ -446,10 +519,7 @@ struct TrackRowView<MenuContent: View>: View {
     }
 
     private var artworkTintColor: Color? {
-        guard artworkTintMode == .rich,
-              let accentColor = rowArtworkAccentColor
-                ?? FastArtworkMemoryCache.shared.accent(forKey: model.highArtworkCacheKey)?.color
-        else { return nil }
+        guard let accentColor = displayedArtworkAccentColor else { return nil }
         let adjusted = ArtworkColorExtractor.adjustedAccent(
             from: accentColor,
             isDarkMode: colorScheme == .dark
@@ -473,6 +543,7 @@ struct TrackRowView<MenuContent: View>: View {
     private func loadArtworkTint() async {
         guard artworkTintMode == .rich, !model.isMissing else {
             rowArtworkAccentColor = nil
+            loadedTintCacheKey = nil
             return
         }
 
@@ -482,17 +553,22 @@ struct TrackRowView<MenuContent: View>: View {
         let cacheKey = model.highArtworkCacheKey
         if let cached = FastArtworkMemoryCache.shared.accent(forKey: cacheKey) {
             rowArtworkAccentColor = cached.color
+            loadedTintCacheKey = cacheKey
             return
         }
         // Wait for the cover; this task runs again once it is on the row.
-        guard let artworkImage else { return }
+        guard let cover = displayedArtworkImage else { return }
 
         let accentColor = await Task.detached(priority: .utility) {
-            ArtworkAssetStore.rowAccentColor(fromThumbnail: artworkImage)
+            ArtworkAssetStore.rowAccentColor(fromThumbnail: cover)
         }.value
         FastArtworkMemoryCache.shared.storeAccent(accentColor, forKey: cacheKey)
-        guard !Task.isCancelled, artworkTintMode == .rich else { return }
+        guard !Task.isCancelled,
+              artworkTintMode == .rich,
+              model.highArtworkCacheKey == cacheKey
+        else { return }
         rowArtworkAccentColor = accentColor
+        loadedTintCacheKey = cacheKey
     }
 
     private var rowHeight: CGFloat {
@@ -697,8 +773,8 @@ struct TrackRowView<MenuContent: View>: View {
 
     @ViewBuilder
     private var artworkView: some View {
-        if let artworkImage {
-            Image(nsImage: artworkImage)
+        if let image = displayedArtworkImage {
+            Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
                 .frame(
@@ -707,7 +783,7 @@ struct TrackRowView<MenuContent: View>: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: Constants.Layout.TrackRow.artworkCornerRadius))
                 .grayscale(model.isMissing ? 1.0 : 0.0)
-                .opacity(isArtworkReady ? 1.0 : 0.0)
+                .opacity(displayedArtworkReady ? 1.0 : 0.0)
         } else {
             placeholderArtwork
         }
@@ -725,12 +801,21 @@ struct TrackRowView<MenuContent: View>: View {
     @MainActor
     private func loadArtwork() async {
         guard enableArtworkLoading else { return }
-        if artworkImage != nil { return }
+        let requestedIdentity = model.artworkIdentity
+        if let existing = displayedArtworkImage {
+            if loadedArtworkIdentity != requestedIdentity {
+                artworkImage = existing
+                loadedArtworkIdentity = requestedIdentity
+                isArtworkReady = true
+            }
+            return
+        }
 
         let hasData = model.artworkData != nil && !model.artworkData!.isEmpty
         let hasFileURL = model.artworkFileURL != nil
         guard hasData || hasFileURL else {
             artworkImage = nil
+            loadedArtworkIdentity = nil
             isArtworkReady = false
             return
         }
@@ -740,7 +825,7 @@ struct TrackRowView<MenuContent: View>: View {
             trackID: model.artworkTrackID,
             artworkData: model.artworkData,
             artworkFileURL: model.artworkFileURL,
-            artworkIdentity: model.artworkIdentity,
+            artworkIdentity: requestedIdentity,
             logicalSize: Constants.Layout.artworkSmallSize,
             scale: scale
         )
@@ -748,30 +833,36 @@ struct TrackRowView<MenuContent: View>: View {
             trackID: model.artworkTrackID,
             artworkData: model.artworkData,
             artworkFileURL: model.artworkFileURL,
-            artworkIdentity: model.artworkIdentity,
+            artworkIdentity: requestedIdentity,
             logicalSize: Constants.Layout.artworkSmallSize,
             scale: scale
         )
 
         let pipeline = cacheServices.playlistArtworkPipeline
         if let cachedHigh = await pipeline.cachedImage(for: highRequest) {
+            guard !Task.isCancelled, model.artworkIdentity == requestedIdentity else { return }
             artworkImage = cachedHigh
+            loadedArtworkIdentity = requestedIdentity
             isArtworkReady = true
             return
         }
 
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, model.artworkIdentity == requestedIdentity else { return }
 
         if let image = await pipeline.load(highRequest) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, model.artworkIdentity == requestedIdentity else { return }
             artworkImage = image
+            loadedArtworkIdentity = requestedIdentity
             isArtworkReady = true
         } else if let lowImage = await pipeline.load(lowRequest) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, model.artworkIdentity == requestedIdentity else { return }
             artworkImage = lowImage
+            loadedArtworkIdentity = requestedIdentity
             isArtworkReady = true
         } else {
+            guard !Task.isCancelled, model.artworkIdentity == requestedIdentity else { return }
             artworkImage = nil
+            loadedArtworkIdentity = nil
             isArtworkReady = false
         }
     }
