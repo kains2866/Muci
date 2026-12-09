@@ -8,7 +8,7 @@ DOWNLOADS="$ROOT/.build/audio-downloads"
 PRODUCT="$ROOT/.build/products/audio-codecs"
 WORK="$ROOT/.build/audio-work"
 ARCHITECTURES="${ARCHS:-$(uname -m)}"
-BUILD_TYPE="${AUDIO_CODECS_BUILD_TYPE:-${CONFIGURATION:-Release}}"
+BUILD_TYPE="${AUDIO_CODECS_BUILD_TYPE:-Release}"
 case "$BUILD_TYPE" in
   Debug|Release) ;;
   *) BUILD_TYPE="Release" ;;

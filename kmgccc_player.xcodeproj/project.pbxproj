@@ -84,6 +84,7 @@
 		C33000000000000000000001 /* kmgccc_playerTests/NowPlayingPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33000000000000000000011 /* kmgccc_playerTests/NowPlayingPresentationTests.swift */; };
 		C34000000000000000000001 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34000000000000000000011 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift */; };
 		C36000000000000000000001 /* kmgccc_playerTests/TrackRowReuseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36000000000000000000011 /* kmgccc_playerTests/TrackRowReuseTests.swift */; };
+		C37000000000000000000001 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37000000000000000000011 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift */; };
 		C3A000000000000000000201 /* LocalLyricsFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A000000000000000000202 /* LocalLyricsFormatTests.swift */; };
 		C3F000000000000000000001 /* PlaybackOutputGainControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F000000000000000000101 /* PlaybackOutputGainControllerTests.swift */; };
 		C3F000000000000000000002 /* AudioProcessingGlobalsControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F000000000000000000102 /* AudioProcessingGlobalsControllerTests.swift */; };
@@ -224,6 +225,7 @@
 		C33000000000000000000011 /* kmgccc_playerTests/NowPlayingPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/NowPlayingPresentationTests.swift; sourceTree = "<group>"; };
 		C34000000000000000000011 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/AlbumTrackOrderResolverTests.swift; sourceTree = "<group>"; };
 		C36000000000000000000011 /* kmgccc_playerTests/TrackRowReuseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/TrackRowReuseTests.swift; sourceTree = "<group>"; };
+		C37000000000000000000011 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = kmgccc_playerTests/SpectrumFramesBinaryTests.swift; sourceTree = "<group>"; };
 		C3A000000000000000000202 /* LocalLyricsFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalLyricsFormatTests.swift; path = kmgccc_playerTests/LocalLyricsFormatTests.swift; sourceTree = "<group>"; };
 		C3F000000000000000000101 /* PlaybackOutputGainControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PlaybackOutputGainControllerTests.swift; path = kmgccc_playerTests/PlaybackOutputGainControllerTests.swift; sourceTree = "<group>"; };
 		C3F000000000000000000102 /* AudioProcessingGlobalsControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioProcessingGlobalsControllerTests.swift; path = kmgccc_playerTests/AudioProcessingGlobalsControllerTests.swift; sourceTree = "<group>"; };
@@ -498,6 +500,7 @@
 				C33000000000000000000011 /* kmgccc_playerTests/NowPlayingPresentationTests.swift */,
 				C34000000000000000000011 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift */,
 				C36000000000000000000011 /* kmgccc_playerTests/TrackRowReuseTests.swift */,
+				C37000000000000000000011 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift */,
 				AA1100000000000000000011 /* kmgccc_playerTests/AudioProgramSupportTests.swift */,
 				DA0000000000000000000011 /* kmgccc_playerTests/PromptSystemTests.swift */,
 				E13300000000000000000011 /* kmgccc_playerTests/PlaylistArtworkRecolorTests.swift */,
@@ -930,6 +933,7 @@
 				C33000000000000000000001 /* kmgccc_playerTests/NowPlayingPresentationTests.swift in Sources */,
 				C34000000000000000000001 /* kmgccc_playerTests/AlbumTrackOrderResolverTests.swift in Sources */,
 				C36000000000000000000001 /* kmgccc_playerTests/TrackRowReuseTests.swift in Sources */,
+				C37000000000000000000001 /* kmgccc_playerTests/SpectrumFramesBinaryTests.swift in Sources */,
 				AA1100000000000000000012 /* kmgccc_playerTests/AudioProgramSupportTests.swift in Sources */,
 				DA0000000000000000000001 /* kmgccc_playerTests/PromptSystemTests.swift in Sources */,
 				E13300000000000000000001 /* kmgccc_playerTests/PlaylistArtworkRecolorTests.swift in Sources */,
