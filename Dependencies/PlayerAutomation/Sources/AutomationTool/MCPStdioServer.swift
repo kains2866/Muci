@@ -248,7 +248,7 @@ private final class MCPJobResourceSubscriptions: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private let queue = DispatchQueue(label: "com.kmgccc.player.mcp-job-subscriptions", qos: .utility)
+    private let queue = DispatchQueue(label: "com.kains.miuz.mcp-job-subscriptions", qos: .utility)
     private let output: MCPStdioOutput
     private let readResource: @Sendable (String) -> AutomationJSONValue?
     private let readJobs: @Sendable () -> AutomationJSONValue?
@@ -1809,7 +1809,7 @@ Follow this structured workflow to ensure lyrics quality:
     private var serverInfoValue: AutomationJSONValue {
         .object([
             "name": .string("kmgccc_player"),
-            "title": .string("Muci"),
+            "title": .string("miuz"),
             "version": .string(
                 ProcessInfo.processInfo.environment["KMGCCC_PLAYER_APP_VERSION"]
                     ?? "development"
@@ -1845,7 +1845,7 @@ Follow this structured workflow to ensure lyrics quality:
                     socketPath: options.socketPath,
                     configuration: configuration,
                     clientIDHint: "player-automation-mcp-stdio",
-                    displayName: "Muci MCP stdio"
+                    displayName: "miuz MCP stdio"
                 )
             }
             Thread.sleep(forTimeInterval: min(0.1, max(0, deadline.timeIntervalSinceNow)))
@@ -2092,7 +2092,7 @@ Follow this structured workflow to ensure lyrics quality:
                     "retryable": .boolean(notSent),
                     "action": .string(
                         notSent
-                            ? "Start or reopen Muci, then retry."
+                            ? "Start or reopen miuz, then retry."
                             : "Check the relevant job or state before retrying; do not repeat a mutation until its outcome is known."
                     )
                 ])
@@ -2106,7 +2106,7 @@ Follow this structured workflow to ensure lyrics quality:
                 details: .object([
                     "delivery": .string("notSent"),
                     "retryable": .boolean(true),
-                    "action": .string("Start or reopen Muci, then retry.")
+                    "action": .string("Start or reopen miuz, then retry.")
                 ])
             )
         }
@@ -2151,7 +2151,7 @@ Follow this structured workflow to ensure lyrics quality:
         do {
             try AutomationAppLauncher.launch()
         } catch {
-            let diagnostic = "could not launch Muci: \(error.localizedDescription)\n"
+            let diagnostic = "could not launch miuz: \(error.localizedDescription)\n"
             FileHandle.standardError.write(Data(diagnostic.utf8))
         }
     }
