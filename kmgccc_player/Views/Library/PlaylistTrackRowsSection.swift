@@ -266,7 +266,7 @@ struct PlaylistTrackRowsSection: View {
                       pageController.toolbarSelectionIdentity == selectionIdentity else { return }
                 pageController.clearMultiselectState()
             },
-            previewContent: AnyView(floatingTrackCard(row, leadingIndexText: leadingIndexText)),
+            previewContent: { AnyView(floatingTrackCard(row, leadingIndexText: leadingIndexText)) },
             previewHeight: rowHeight(for: row)
         ) {
             LibraryTrackDragPayload(
