@@ -39,6 +39,7 @@ final class AppKitMainToolbarController: NSObject,
         static let multiselect = NSToolbarItem.Identifier("AppKitMainToolbar.multiselect")
         static let play = NSToolbarItem.Identifier("AppKitMainToolbar.play")
         static let revealNowPlaying = NSToolbarItem.Identifier("AppKitMainToolbar.revealNowPlaying")
+        static let deleteHistory = NSToolbarItem.Identifier("AppKitMainToolbar.deleteHistory")
         static let `import` = NSToolbarItem.Identifier("AppKitMainToolbar.import")
         static let homePillGroup = NSToolbarItem.Identifier("AppKitMainToolbar.homePillGroup")
         static let historySectionTitle = NSToolbarItem.Identifier("AppKitMainToolbar.historySectionTitle")
@@ -254,15 +255,15 @@ final class AppKitMainToolbarController: NSObject,
                 return !(currentLibraryVM?.allTracks.filter { $0.availability != .missing }.isEmpty ?? true)
             }
             return !queueTracks.isEmpty || (hasSelection && !isCollectionSelection)
+        case Identifier.deleteHistory:
+            return isHistoryMode
+                && hasLibrary
+                && currentHistoryVM?.isMultiselectMode == true
+                && currentHistoryVM?.hasSelectedEvents == true
         case Identifier.revealNowPlaying:
-            if isHistoryMode {
-                return hasLibrary
-                    && currentHistoryVM?.isMultiselectMode == true
-                    && currentHistoryVM?.hasSelectedEvents == true
-            }
             return isLibraryMode && hasLibrary && currentPlayerVM?.currentTrack != nil
         case Identifier.import:
-            return (isLibraryMode || isHistoryMode) && hasLibrary
+            return isLibraryMode && hasLibrary
         case Identifier.pillGroup:
             if isHistoryMode {
                 return hasLibrary
@@ -320,8 +321,7 @@ final class AppKitMainToolbarController: NSObject,
                 Identifier.pillGroup,
                 Identifier.multiselect,
                 Identifier.play,
-                Identifier.revealNowPlaying,
-                Identifier.import,
+                Identifier.deleteHistory,
                 Identifier.historySectionTitle,
                 Identifier.search,
             ]
@@ -373,6 +373,7 @@ final class AppKitMainToolbarController: NSObject,
             Identifier.homeNavPill,
             Identifier.sort,
             Identifier.pillGroup,
+            Identifier.import,
             .flexibleSpace,
             Identifier.search,
             Identifier.lyricsToggle,
@@ -386,6 +387,7 @@ final class AppKitMainToolbarController: NSObject,
             .sidebarTrackingSeparator,
             Identifier.homeNavPill,
             Identifier.pillGroup,
+            Identifier.deleteHistory,
             Identifier.historySectionTitle,
             .flexibleSpace,
             Identifier.search,
@@ -893,12 +895,10 @@ final class AppKitMainToolbarController: NSObject,
             handleToggleMultiselect(sender)
         case Identifier.play:
             handlePlayFromToolbar(sender)
+        case Identifier.deleteHistory:
+            handleDeleteHistoryFromToolbar(sender)
         case Identifier.revealNowPlaying:
-            if isPlaybackHistoryMode {
-                handleDeleteHistoryFromToolbar(sender)
-            } else {
-                handleRevealNowPlaying(sender)
-            }
+            handleRevealNowPlaying(sender)
         case Identifier.import:
             handleImportToPlaylist(sender)
         default:
@@ -992,17 +992,11 @@ final class AppKitMainToolbarController: NSObject,
         case 1:
             handlePlayFromToolbar(playItem ?? NSToolbarItem(itemIdentifier: Identifier.play))
         case 2:
-            if isPlaybackHistoryMode {
-                handleDeleteHistoryFromToolbar(
-                    historyDeleteItem ?? NSToolbarItem(itemIdentifier: Identifier.revealNowPlaying)
-                )
-            } else {
+            if !isPlaybackHistoryMode {
                 handleRevealNowPlaying(
                     revealNowPlayingItem ?? NSToolbarItem(itemIdentifier: Identifier.revealNowPlaying)
                 )
             }
-        case 3:
-            handleImportToPlaylist(importItem ?? NSToolbarItem(itemIdentifier: Identifier.import))
         default:
             break
         }
@@ -1026,8 +1020,6 @@ final class AppKitMainToolbarController: NSObject,
             handleRevealNowPlaying(
                 revealNowPlayingItem ?? NSToolbarItem(itemIdentifier: Identifier.revealNowPlaying)
             )
-        case 2:
-            handleImportToPlaylist(importItem ?? NSToolbarItem(itemIdentifier: Identifier.import))
         default:
             break
         }
@@ -1552,17 +1544,9 @@ final class AppKitMainToolbarController: NSObject,
             if group.subitems.indices.contains(1) {
                 playItem = group.subitems[1]
             }
-            if group.subitems.indices.contains(2) {
-                if isPlaybackHistoryMode {
-                    historyDeleteItem = group.subitems[2]
-                    historyDeleteItems.append(group.subitems[2])
-                } else {
-                    revealNowPlayingItem = group.subitems[2]
-                    revealNowPlayingItems.append(group.subitems[2])
-                }
-            }
-            if group.subitems.indices.contains(3) {
-                importItem = group.subitems[3]
+            if !isPlaybackHistoryMode, group.subitems.indices.contains(2) {
+                revealNowPlayingItem = group.subitems[2]
+                revealNowPlayingItems.append(group.subitems[2])
             }
 
         case Identifier.homePillGroup:
@@ -1579,9 +1563,6 @@ final class AppKitMainToolbarController: NSObject,
                 revealNowPlayingItem = group.subitems[1]
                 revealNowPlayingItems.append(group.subitems[1])
             }
-            if group.subitems.indices.contains(2) {
-                importItem = group.subitems[2]
-            }
 
         case Identifier.homeNavPill:
             guard let group = item as? NSToolbarItemGroup else { return }
@@ -1591,7 +1572,7 @@ final class AppKitMainToolbarController: NSObject,
             group.isEnabled = true
             homeNavPillItem = group
 
-        case Identifier.multiselect, Identifier.play, Identifier.revealNowPlaying, Identifier.import:
+        case Identifier.multiselect, Identifier.play, Identifier.revealNowPlaying, Identifier.deleteHistory, Identifier.import:
             item.target = self
             item.action = #selector(handlePillItemAction(_:))
             item.autovalidates = false
@@ -1602,13 +1583,11 @@ final class AppKitMainToolbarController: NSObject,
             case Identifier.play:
                 if playItem == nil { playItem = item }
             case Identifier.revealNowPlaying:
-                if isPlaybackHistoryMode {
-                    historyDeleteItem = item
-                    historyDeleteItems.append(item)
-                } else {
-                    revealNowPlayingItem = item
-                    revealNowPlayingItems.append(item)
-                }
+                revealNowPlayingItem = item
+                revealNowPlayingItems.append(item)
+            case Identifier.deleteHistory:
+                historyDeleteItem = item
+                historyDeleteItems.append(item)
             case Identifier.import:
                 if importItem == nil { importItem = item }
             default:
@@ -1684,7 +1663,9 @@ final class AppKitMainToolbarController: NSObject,
         }
         if isHomeLandingSelection {
             ids.removeAll { $0 == Identifier.sort || $0 == Identifier.pillGroup }
-            if let flexibleIndex = ids.firstIndex(of: .flexibleSpace) {
+            if let importIndex = ids.firstIndex(of: Identifier.import) {
+                ids.insert(Identifier.homePillGroup, at: importIndex)
+            } else if let flexibleIndex = ids.firstIndex(of: .flexibleSpace) {
                 ids.insert(Identifier.homePillGroup, at: flexibleIndex)
             } else {
                 ids.append(Identifier.homePillGroup)

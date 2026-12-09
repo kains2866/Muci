@@ -95,6 +95,7 @@ struct AppKitMainToolbarItemFactory {
         case AppKitMainToolbarController.Identifier.multiselect,
              AppKitMainToolbarController.Identifier.play,
              AppKitMainToolbarController.Identifier.revealNowPlaying,
+             AppKitMainToolbarController.Identifier.deleteHistory,
              AppKitMainToolbarController.Identifier.import:
             return makePillActionItem(
                 identifier: identifier,
@@ -248,8 +249,11 @@ struct AppKitMainToolbarItemFactory {
             label = context.isHomeLandingSelection ? "全部播放" : "播放"
             symbol = "play.fill"
         case AppKitMainToolbarController.Identifier.revealNowPlaying:
-            label = context.isPlaybackHistoryMode ? "删除所选历史" : "定位正在播放"
-            symbol = context.isPlaybackHistoryMode ? "trash" : "list.bullet.below.rectangle"
+            label = "定位正在播放"
+            symbol = "list.bullet.below.rectangle"
+        case AppKitMainToolbarController.Identifier.deleteHistory:
+            label = "删除所选历史"
+            symbol = "trash"
         case AppKitMainToolbarController.Identifier.import:
             label = "导入音乐"
             symbol = "plus"
@@ -277,32 +281,28 @@ struct AppKitMainToolbarItemFactory {
         let multiselectLabel = "多选"
         let playLabel = "播放"
         let revealLabel = "定位正在播放"
-        let deleteHistoryLabel = "删除所选历史"
-        let importLabel = "导入音乐"
         let multiselectSymbol = isMultiselectMode ? "checkmark.circle.fill" : "checkmark.circle"
+
+        var images: [NSImage] = [
+            NSImage(systemSymbolName: multiselectSymbol, accessibilityDescription: multiselectLabel)
+                ?? NSImage(),
+            NSImage(systemSymbolName: "play.fill", accessibilityDescription: playLabel)
+                ?? NSImage(),
+        ]
+        var labels = [multiselectLabel, playLabel]
+        if !isHistoryMode {
+            images.append(
+                NSImage(systemSymbolName: "list.bullet.below.rectangle", accessibilityDescription: revealLabel)
+                    ?? NSImage()
+            )
+            labels.append(revealLabel)
+        }
 
         let group = NSToolbarItemGroup(
             itemIdentifier: identifier,
-            images: [
-                NSImage(systemSymbolName: multiselectSymbol, accessibilityDescription: multiselectLabel)
-                    ?? NSImage(),
-                NSImage(systemSymbolName: "play.fill", accessibilityDescription: playLabel)
-                    ?? NSImage(),
-                NSImage(
-                    systemSymbolName: isHistoryMode ? "trash" : "list.bullet.below.rectangle",
-                    accessibilityDescription: isHistoryMode ? deleteHistoryLabel : revealLabel
-                )
-                    ?? NSImage(),
-                NSImage(systemSymbolName: "plus", accessibilityDescription: importLabel)
-                    ?? NSImage()
-            ],
+            images: images,
             selectionMode: .momentary,
-            labels: [
-                multiselectLabel,
-                playLabel,
-                isHistoryMode ? deleteHistoryLabel : revealLabel,
-                importLabel
-            ],
+            labels: labels,
             target: actions.target,
             action: actions.pillGroup
         )
@@ -317,11 +317,8 @@ struct AppKitMainToolbarItemFactory {
         if group.subitems.indices.contains(1) {
             group.subitems[1].toolTip = playLabel
         }
-        if group.subitems.indices.contains(2) {
-            group.subitems[2].toolTip = isHistoryMode ? deleteHistoryLabel : revealLabel
-        }
-        if group.subitems.indices.contains(3) {
-            group.subitems[3].toolTip = importLabel
+        if !isHistoryMode, group.subitems.indices.contains(2) {
+            group.subitems[2].toolTip = revealLabel
         }
         return group
     }
@@ -332,7 +329,6 @@ struct AppKitMainToolbarItemFactory {
     ) -> NSToolbarItemGroup {
         let playLabel = "全部播放"
         let revealLabel = "定位正在播放"
-        let importLabel = "导入音乐"
 
         let group = NSToolbarItemGroup(
             itemIdentifier: identifier,
@@ -341,11 +337,9 @@ struct AppKitMainToolbarItemFactory {
                     ?? NSImage(),
                 NSImage(systemSymbolName: "list.bullet.below.rectangle", accessibilityDescription: revealLabel)
                     ?? NSImage(),
-                NSImage(systemSymbolName: "plus", accessibilityDescription: importLabel)
-                    ?? NSImage()
             ],
             selectionMode: .momentary,
-            labels: [playLabel, revealLabel, importLabel],
+            labels: [playLabel, revealLabel],
             target: actions.target,
             action: actions.homePillGroup
         )
@@ -359,9 +353,6 @@ struct AppKitMainToolbarItemFactory {
         }
         if group.subitems.indices.contains(1) {
             group.subitems[1].toolTip = revealLabel
-        }
-        if group.subitems.indices.contains(2) {
-            group.subitems[2].toolTip = importLabel
         }
         return group
     }
