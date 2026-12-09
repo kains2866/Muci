@@ -97,8 +97,15 @@ read_scan_content() {
   fi
 
   if git ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
-    git diff --no-ext-diff --unified=0 "$base_ref" -- "$path" |
-      sed -n '/^+++/! s/^+//p'
+    local old_path
+    old_path="$(git diff -M --name-status "$base_ref" -- | awk -F'\t' -v p="$path" '$1 ~ /^R/ && $3 == p { print $2; exit }')"
+    if [[ -n "$old_path" ]]; then
+      git diff -M --no-ext-diff --unified=0 "$base_ref" -- "$old_path" "$path" |
+        sed -n '/^+++/! s/^+//p'
+    else
+      git diff --no-ext-diff --unified=0 "$base_ref" -- "$path" |
+        sed -n '/^+++/! s/^+//p'
+    fi
   else
     sed -n '1,$p' "$path"
   fi
